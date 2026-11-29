@@ -8,6 +8,9 @@ import { nextSequence, SEQ } from './sequence';
 import { withTransaction } from './tx';
 import { syncAdmissionEarnings } from './commission';
 import { checkRefundLimit } from './limits';
+import { isCovered, loadPanel, syncClaim } from './payers';
+import { panelPrice } from '@/lib/payers';
+import { CarePackage } from '@/models/Payer';
 import { createOrdersForAdmission, cancelOrders } from './lab';
 import { Admission, type AdmissionDoc } from '@/models/Admission';
 import { Bed, Ward, type BedDoc, type WardDoc } from '@/models/Ward';
@@ -307,15 +310,29 @@ export function billOf(ctx: Pick<ApiContext, 'business'>, adm: AdmissionDoc, now
     rule,
     end,
   );
-  const bill = admissionBill({ charges: adm.charges, payments: adm.payments, discount: adm.discount?.amount ?? 0, payerType: adm.payer?.type ?? 'cash' }, room);
+  const pkg = adm.package?.packageId ? { name: adm.package.name ?? 'Package', price: adm.package.price ?? 0, roomDays: adm.package.roomDays ?? 0 } : null;
+  const bill = admissionBill(
+    { charges: adm.charges, payments: adm.payments, discount: adm.discount?.amount ?? 0, payerType: adm.payer?.type ?? 'cash', coPayPercent: adm.payer?.coPayPercent, package: pkg },
+    room,
+  );
   return { ...bill, roomLines: room };
 }
 
 /* ══ Admit (IPD) ═══════════════════════════════════════════ */
 
 const payerSchema = z
-  .object({ type: z.enum(['cash', 'govt_card']).default('cash'), cnic: text(20), region: text(30) })
-  .default({ type: 'cash', cnic: undefined, region: undefined });
+  .object({ type: z.enum(['cash', 'govt_card', 'panel']).default('cash'), cnic: text(20), region: text(30), payerId: text(30), memberNo: text(40) })
+  .default({ type: 'cash', cnic: undefined, region: undefined, payerId: undefined, memberNo: undefined });
+
+/** Payer stored on the admission (phase 5 adds corporate panels / insurance with co-pay). */
+async function admissionPayer(ctx: ApiContext, payer: z.infer<typeof payerSchema>, patientCnic?: string) {
+  if (payer.type === 'govt_card') return { type: 'govt_card' as const, scheme: ctx.business.settings?.govtCardSchemeName || 'Sehat Card', cnic: payer.cnic || patientCnic, region: payer.region };
+  if (payer.type === 'panel') {
+    const panel = await loadPanel(ctx, payer.payerId, 'ipd');
+    return { type: 'panel' as const, scheme: panel.name, payerId: panel._id, coPayPercent: panel.coPayPercent, memberNo: payer.memberNo };
+  }
+  return { type: 'cash' as const };
+}
 const advanceSchema = z.object({ amount: money.default(0), method: z.enum(PAYMENT_METHODS).default('cash') }).default({ amount: 0, method: 'cash' });
 
 export const admitSchema = z.object({
@@ -368,9 +385,7 @@ export async function admit(ctx: ApiContext, input: z.infer<typeof admitSchema>)
           diagnosis: input.diagnosis,
           admittedAt: new Date(),
           stays: [{ bedId: bed._id, wardId: ward._id, wardName: ward.name, bedName: bed.name, rateType: ward.rateType, rate: ward.rate, from: new Date() }],
-          payer: isGovt
-            ? { type: 'govt_card', scheme: ctx.business.settings?.govtCardSchemeName || 'Sehat Card', cnic: input.payer.cnic || patient.cnic, region: input.payer.region }
-            : { type: 'cash' },
+          payer: await admissionPayer(ctx, input.payer, patient.cnic),
           attendant: input.attendant,
           createdBy: ctx.user.id,
         },
@@ -450,7 +465,7 @@ export async function registerEr(ctx: ApiContext, input: z.infer<typeof erSchema
           complaint: input.complaint,
           admittedAt: new Date(),
           stays: [{ bedId: bed._id, wardId: ward._id, wardName: ward.name, bedName: bed.name, rateType: ward.rateType, rate: ward.rate, from: new Date() }],
-          payer: isGovt ? { type: 'govt_card', scheme: ctx.business.settings?.govtCardSchemeName || 'Sehat Card', cnic: input.payer.cnic || patient!.cnic, region: input.payer.region } : { type: 'cash' },
+          payer: await admissionPayer(ctx, input.payer, patient!.cnic),
           // One-time ER fee as a service line (handover 6.8).
           charges: erFee > 0 ? [{ kind: 'er_fee', label: 'ER fee', price: erFee, discount: 0, payerShare: isGovt ? 'scheme' : 'patient', refunds: [], addedBy: ctx.user.id, addedByName: ctx.user.name }] : [],
           vitals: input.vitals ? [{ ...input.vitals, at: new Date(), by: ctx.user.id, byName: ctx.user.name }] : [],
@@ -554,7 +569,7 @@ export async function addIpdCharge(ctx: ApiContext, id: string, input: z.infer<t
         label: svc.name,
         serviceId: svc._id,
         doctorId: svc.earningDoctorId,
-        price: rs(svc.price),
+        price: adm.payer?.type === 'panel' ? panelPrice(svc.price, String(svc._id), await loadPanel(ctx, String(adm.payer.payerId), 'ipd', session)) : rs(svc.price),
         discount,
         status: svc.category === 'lab' || svc.category === 'radiology' ? 'pending' : undefined,
       };
@@ -565,6 +580,8 @@ export async function addIpdCharge(ctx: ApiContext, id: string, input: z.infer<t
     } else {
       line = { kind: 'other', label: input.label, price: rs(input.amount), discount: 0 };
     }
+    // Phase 5: lines the admission's package covers are not billed on their own.
+    if (adm.package?.packageId && isCovered(adm.package, line as { kind: string; serviceId?: unknown })) line.packageId = adm.package.packageId;
     adm.charges.push({ ...line, payerShare, refunds: [], addedBy: ctx.user.id, addedByName: ctx.user.name, addedAt: new Date() } as never);
     await adm.save({ session });
     await createOrdersForAdmission(ctx, adm, admissionLabel(adm), session);
@@ -763,6 +780,22 @@ export async function discharge(ctx: ApiContext, id: string, input: z.infer<type
     doc.markModified('discharge');
     await doc.save({ session });
     await syncAdmissionEarnings(ctx, earningView(doc), session);
+    await syncClaim(
+      ctx,
+      {
+        type: 'admission',
+        id: doc._id,
+        label: admissionLabel(doc),
+        patientId: doc.patientId,
+        patientName: doc.patientSnapshot.name,
+        mrNumber: doc.patientSnapshot.mrNumber,
+        memberNo: doc.payer?.memberNo ?? doc.payer?.cnic,
+        serviceDate: now,
+        payer: { type: doc.payer?.type ?? 'cash', scheme: doc.payer?.scheme, payerId: doc.payer?.payerId },
+        amount: finalBill.schemeDue,
+      },
+      session,
+    );
     if (current) await releaseBed(ctx, current.bedId, session);
     return doc;
   });
@@ -849,3 +882,35 @@ export async function admissionDetail(ctx: ApiContext, id: string) {
 }
 
 export { BED_STATUSES };
+
+/* ══ Packages (phase 5) ═════════════════════════════════════ */
+
+export const attachPackageSchema = z.object({ packageId: z.string().nullable() });
+
+/**
+ * Put the admission on a fixed-price package (or take it off). Lines the
+ * package covers (now and later) stop being billed on their own; the package
+ * price and its ward days replace them. Only before discharge.
+ */
+export async function attachPackage(ctx: ApiContext, id: string, input: z.infer<typeof attachPackageSchema>) {
+  const adm = await loadAdmission(ctx, id);
+  assertOpen(adm);
+  if (input.packageId) {
+    if (!mongoose.isValidObjectId(input.packageId)) throw new ApiError(400, 'Invalid package.');
+    const pkg = await CarePackage.findOne({ _id: input.packageId, businessId: ctx.businessId, isActive: true }).lean();
+    if (!pkg) throw new ApiError(404, 'Package not found.');
+    adm.package = { packageId: pkg._id, name: pkg.name, price: pkg.price, roomDays: pkg.roomDays, covers: pkg.covers };
+    for (const c of adm.charges) {
+      const covered = isCovered(pkg, c as { kind: string; serviceId?: unknown });
+      (c as unknown as { packageId?: unknown }).packageId = covered ? pkg._id : undefined;
+    }
+  } else {
+    adm.package = undefined;
+    for (const c of adm.charges) (c as unknown as { packageId?: unknown }).packageId = undefined;
+  }
+  adm.markModified('package');
+  adm.markModified('charges');
+  await adm.save();
+  await writeAudit(ctx, { action: input.packageId ? 'admission.package' : 'admission.package_removed', entity: 'Admission', entityId: String(adm._id), entityLabel: admissionLabel(adm), newValue: adm.package?.name ?? null });
+  return adm;
+}

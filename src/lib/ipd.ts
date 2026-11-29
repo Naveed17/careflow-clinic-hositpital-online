@@ -87,6 +87,8 @@ export interface IpdChargeLike {
   kind: string;
   price: number;
   discount: number;
+  /** Phase 5: covered by the admission's package (not billed on its own). */
+  packageId?: unknown;
   refunds: { amount: number }[];
 }
 export interface IpdPaymentLike {
@@ -96,6 +98,12 @@ export interface IpdPaymentLike {
 }
 
 export interface AdmissionBill {
+  /** Package price (0 when none). */
+  package: number;
+  /** Room charges the package already covers. */
+  roomIncluded: number;
+  /** What the patient pays (all for cash, co-pay for a panel, 0 for govt card). */
+  patientShare: number;
   room: number;
   visits: number;
   services: number;
@@ -124,23 +132,43 @@ const lineNet = (l: IpdChargeLike) => Math.max(0, rs(l.price) - rs(l.discount) -
  * Khata ("credit") payments count as paid here; they move the debt to the patient's khata.
  */
 export function admissionBill(
-  input: { charges: IpdChargeLike[]; payments: IpdPaymentLike[]; discount: number; payerType: 'cash' | 'govt_card' },
+  input: {
+    charges: IpdChargeLike[];
+    payments: IpdPaymentLike[];
+    discount: number;
+    payerType: 'cash' | 'govt_card' | 'panel';
+    /** Panel: patient's share of the bill in % (phase 5). */
+    coPayPercent?: number;
+    /** Fixed-price package: its price replaces the covered lines and the first `roomDays` room days. */
+    package?: { name: string; price: number; roomDays: number } | null;
+  },
   room: RoomLine[],
 ): AdmissionBill {
-  const sum = (kinds: string[]) => input.charges.filter((c) => kinds.includes(c.kind)).reduce((s, c) => s + lineNet(c), 0);
-  const roomTotal = room.reduce((s, r) => s + r.amount, 0);
+  const billable = input.charges.filter((c) => !(input.package && c.packageId));
+  const sum = (kinds: string[]) => billable.filter((c) => kinds.includes(c.kind)).reduce((s, c) => s + lineNet(c), 0);
+  const roomFull = room.reduce((s, r) => s + r.amount, 0);
+  const roomIncluded = input.package ? packageRoomValue(room, input.package.roomDays) : 0;
+  const roomTotal = roomFull - roomIncluded;
+  const pkg = input.package ? rs(input.package.price) : 0;
   const visits = sum(['doctor_visit']);
   const services = sum(['service', 'er_fee']);
   const medicines = sum(['pharmacy']);
   const procedures = sum(['procedure']);
   const other = sum(['other']);
-  const gross = roomTotal + visits + services + medicines + procedures + other;
+  const gross = pkg + roomTotal + visits + services + medicines + procedures + other;
   const billDiscount = Math.min(rs(input.discount), gross);
   const net = gross - billDiscount;
   const paid = input.payments.reduce((s, p) => s + (p.kind === 'returned' ? -rs(p.amount) : rs(p.amount)), 0);
   const isGovt = input.payerType === 'govt_card';
-  const balance = isGovt ? 0 - paid || 0 : net - paid; // "|| 0" avoids -0
+  const isPanel = input.payerType === 'panel';
+  // Who owes what: govt card = scheme pays all; panel = patient pays the co-pay %; cash = patient pays all.
+  const patientShare = isGovt ? 0 : isPanel ? rs((net * Math.min(100, Math.max(0, input.coPayPercent ?? 0))) / 100) : net;
+  const schemeDue = net - patientShare;
+  const balance = patientShare - paid || 0; // "|| 0" avoids -0
   return {
+    package: pkg,
+    roomIncluded,
+    patientShare,
     room: roomTotal,
     visits,
     services,
@@ -152,8 +180,8 @@ export function admissionBill(
     net,
     paid,
     balance,
-    schemeDue: isGovt ? net : 0,
-    patientDue: isGovt ? 0 : Math.max(0, balance),
+    schemeDue,
+    patientDue: Math.max(0, balance),
   };
 }
 
@@ -179,4 +207,19 @@ export function admissionNo(n?: number | null): string {
 }
 export function erNo(n?: number | null): string {
   return n ? `ER-${String(n).padStart(4, '0')}` : '';
+}
+
+/** Value of the first `days` room days (daily wards; hourly bays count 24 h as a day), cheapest-first is not assumed: in order of stay. */
+export function packageRoomValue(room: RoomLine[], days: number): number {
+  let left = Math.max(0, days);
+  let value = 0;
+  for (const r of room) {
+    if (left <= 0) break;
+    const perDay = r.unitName === 'hour' ? r.rate * 24 : r.rate;
+    const unitsAsDays = r.unitName === 'hour' ? r.units / 24 : r.units;
+    const take = Math.min(left, unitsAsDays);
+    value += Math.min(r.amount, Math.round(take * perDay));
+    left -= take;
+  }
+  return value;
 }

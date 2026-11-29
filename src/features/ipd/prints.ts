@@ -127,12 +127,15 @@ export function dischargeBillHtml(d: AdmissionDetailView, business: BusinessSett
   const a = d.admission;
   const b = d.bill;
   const lines = [
+    ...(a.package?.packageId ? [`<tr><td><b>Package: ${esc(a.package.name)}</b></td><td>incl. ${a.package.roomDays ?? 0} ward day(s)${b.roomIncluded ? ` (room ${formatRs(b.roomIncluded)})` : ''}</td><td class="r">${formatRs(b.package)}</td></tr>`] : []),
     ...b.roomLines.map((r) => `<tr><td>Room: ${esc(r.label)}</td><td>${r.units} ${r.unitName}${r.units === 1 ? '' : 's'} × ${formatRs(r.rate)}</td><td class="r">${formatRs(r.amount)}</td></tr>`),
     ...a.charges.map((c) => {
       const ref = c.refunds.reduce((s, r) => s + r.amount, 0);
       const net = Math.max(0, c.price - c.discount - ref);
       const notes = [c.date, c.discount ? `disc ${formatRs(c.discount)}` : '', ref ? `refunded ${formatRs(ref)}` : ''].filter(Boolean).join(' · ');
-      return `<tr><td>${esc(c.label)}</td><td>${esc(notes)}</td><td class="r">${formatRs(net)}</td></tr>`;
+      return c.packageId
+        ? `<tr><td>${esc(c.label)}</td><td>in package</td><td class="r">—</td></tr>`
+        : `<tr><td>${esc(c.label)}</td><td>${esc(notes)}</td><td class="r">${formatRs(net)}</td></tr>`;
     }),
   ].join('');
   const pays = a.payments
@@ -143,9 +146,11 @@ export function dischargeBillHtml(d: AdmissionDetailView, business: BusinessSett
     `Bill ${d.number}`,
     `<div class="title">${a.status === 'discharged' ? 'Discharge Bill' : 'Running Bill (provisional)'}</div>${patientBlock(d)}
     <table class="t"><thead><tr><th>Item</th><th>Details</th><th class="r">Amount</th></tr></thead><tbody>${lines}
+      ${b.roomIncluded ? `<tr><td></td><td>Room days in the package</td><td class="r">-${formatRs(b.roomIncluded)} </td></tr>` : ''}
       <tr class="tot"><td></td><td>Gross</td><td class="r">${formatRs(b.gross)}</td></tr>
       ${b.billDiscount ? `<tr class="tot"><td></td><td>Bill discount${a.discount.reason ? ` (${esc(a.discount.reason)})` : ''}</td><td class="r">-${formatRs(b.billDiscount)}</td></tr>` : ''}
       <tr class="grand"><td></td><td>Net bill</td><td class="r">${formatRs(b.net)}</td></tr>
+      ${a.payer.type === 'panel' ? `<tr class="tot"><td></td><td>${esc(a.payer.scheme)} pays${a.payer.memberNo ? ` (${esc(a.payer.memberNo)})` : ''}</td><td class="r">${formatRs(b.schemeDue)}</td></tr><tr class="tot"><td></td><td>Patient co-pay ${a.payer.coPayPercent ?? 0}%</td><td class="r">${formatRs(b.patientShare)}</td></tr>` : ''}
     </tbody></table>
     <h3>Payments</h3><table class="t"><tbody>${pays || '<tr><td colspan="3">None</td></tr>'}
       <tr class="grand"><td></td><td>${a.payer.type === 'govt_card' ? `Owed by ${esc(a.payer.scheme)}` : b.balance < 0 ? 'Refund due' : 'Balance'}</td><td class="r">${formatRs(a.payer.type === 'govt_card' ? b.schemeDue : Math.abs(b.balance))}</td></tr>

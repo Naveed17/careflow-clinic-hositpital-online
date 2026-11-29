@@ -77,6 +77,7 @@ export const MODULES = [
   'activity_log',
   'chat', // staff chat (CareFlow)
   'settings',
+  'panels', // phase 5: payers, packages, claims
 ] as const;
 export type ModuleKey = (typeof MODULES)[number];
 
@@ -103,6 +104,7 @@ export const MODULE_LABEL: Record<ModuleKey, string> = {
   activity_log: 'Activity Log',
   chat: 'Chat',
   settings: 'Settings',
+  panels: 'Panels & Claims',
 };
 
 export const PERMISSION_LABEL: Record<ActionPermission, string> = {
@@ -130,7 +132,7 @@ export const MODULES_BY_TYPE: Record<BusinessType, ModuleKey[]> = {
   clinic: [
     'dashboard', 'patients', 'tokens', 'appointments', 'doctor_panel', 'billing', 'lab', 'pharmacy',
     'doctors', 'cash_shifts', 'staff', 'expenses', 'supplier_log', 'reports', 'activity_log', 'chat',
-    'settings',
+    'settings', 'panels',
   ],
   medical_store: [
     'dashboard', 'patients', 'pharmacy', 'cash_shifts', 'staff', 'expenses', 'reports',
@@ -145,7 +147,7 @@ export const ROLE_DEFAULT_MODULES: Record<Role, ModuleKey[] | 'all'> = {
   manager: [
     'dashboard', 'patients', 'pharmacy', 'staff', 'reports', 'expenses', 'tokens', 'appointments',
     'admissions', 'emergency', 'bed_board', 'ot', 'lab', 'billing', 'doctors', 'cash_shifts',
-    'activity_log', 'chat',
+    'activity_log', 'chat', 'panels',
   ],
   doctor: ['dashboard', 'tokens', 'appointments', 'doctor_panel', 'patients', 'lab', 'admissions', 'emergency', 'chat'],
   receptionist: [
@@ -157,7 +159,7 @@ export const ROLE_DEFAULT_MODULES: Record<Role, ModuleKey[] | 'all'> = {
   pharmacist: ['dashboard', 'pharmacy', 'billing', 'cash_shifts', 'chat'],
   accountant: [
     'dashboard', 'billing', 'reports', 'expenses', 'supplier_log', 'cash_shifts', 'doctor_payouts',
-    'activity_log', 'chat',
+    'activity_log', 'chat', 'panels',
   ],
   cashier: ['dashboard', 'billing', 'pharmacy', 'patients', 'cash_shifts', 'chat'],
   medical_officer: ['dashboard', 'patients', 'tokens', 'appointments', 'doctor_panel', 'lab', 'admissions', 'emergency', 'bed_board', 'ot', 'chat'],

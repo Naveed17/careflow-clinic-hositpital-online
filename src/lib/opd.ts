@@ -55,7 +55,8 @@ export function consultationPrice(feeType: FeeType, doctorFee: number, customAmo
   }
 }
 
-export const PAYER_TYPES = ['cash', 'govt_card'] as const;
+/** 'panel' = corporate / insurance from the payer master (phase 5). */
+export const PAYER_TYPES = ['cash', 'govt_card', 'panel'] as const;
 export type PayerType = (typeof PAYER_TYPES)[number];
 
 /** 'procedure' = Minor OT / Derm / Cath / dialysis billed on the token (phase 8). */
@@ -70,6 +71,8 @@ export interface LineLike {
   price: number;
   discount: number;
   payerShare: 'patient' | 'scheme';
+  /** Phase 5: on a panel line, the part the patient pays (co-pay, Rs). */
+  coPay?: number;
   refunds: { amount: number; method?: string }[];
 }
 export interface TokenLike {
@@ -125,8 +128,12 @@ export function tokenTotals(token: TokenLike): TokenTotals {
     billed += net;
     discount += rs(line.discount);
     refunded += ref;
-    if (line.payerShare === 'scheme') schemeDue += net - ref;
-    else patientNet += net - ref;
+    if (line.payerShare === 'scheme') {
+      // Split payer: the patient pays the co-pay, the panel the rest.
+      const own = Math.min(rs(line.coPay ?? 0), net - ref);
+      patientNet += own;
+      schemeDue += net - ref - own;
+    } else patientNet += net - ref;
   }
   const received = token.payments.filter((p) => p.method !== 'credit').reduce((s, p) => s + rs(p.amount), 0);
   // Credit rows can be negative: refunds/cancels taken off the khata.

@@ -6,6 +6,8 @@ import { writeAudit } from './audit';
 import { syncTokenEarnings } from './commission';
 import { admissionLabel, assertOpen, loadAdmission } from './ipd';
 import { loadToken } from './opd';
+import { syncTokenClaim } from './payers';
+import { coPayOf } from '@/lib/payers';
 import { withTransaction } from './tx';
 import { rs } from '@/lib/money';
 import { padToken } from '@/lib/opd';
@@ -160,9 +162,15 @@ export async function setProcedureStatus(ctx: ApiContext, id: string, input: z.i
     } else {
       const t = await loadToken(ctx, String(p.tokenId), session ?? undefined);
       if (t.status === 'cancelled') throw new ApiError(400, 'The token is cancelled.');
-      pushLines(t, withIds as never, { payerShare: t.payer.type === 'govt_card' ? 'scheme' : 'patient', addedBy: ctx.user.id });
+      const panelPct = t.payer.type === 'panel' ? (t.payer.coPayPercent ?? 0) : null;
+      pushLines(
+        t,
+        withIds.map((l) => ({ ...l, ...(panelPct !== null ? { coPay: coPayOf(l.price, panelPct) } : {}) })) as never,
+        { payerShare: t.payer.type === 'govt_card' || t.payer.type === 'panel' ? 'scheme' : 'patient', addedBy: ctx.user.id },
+      );
       await t.save({ session });
       await syncTokenEarnings(ctx, t, session);
+      await syncTokenClaim(ctx, t, session);
       p.chargeLineId = (t.charges.at(-lines.length) as unknown as { _id: mongoose.Types.ObjectId })._id;
     }
     p.status = 'completed';

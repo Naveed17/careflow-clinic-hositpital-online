@@ -8,6 +8,8 @@ import { writeAudit } from './audit';
 import { withTransaction } from './tx';
 import { syncTokenEarnings } from './commission';
 import { checkRefundLimit } from './limits';
+import { loadPanel, syncTokenClaim } from './payers';
+import { coPayOf, panelPrice } from '@/lib/payers';
 import { Token, type ChargeLineDoc, type TokenDoc } from '@/models/Token';
 import { Patient } from '@/models/Patient';
 import { Doctor } from '@/models/Doctor';
@@ -53,6 +55,9 @@ export const createTokenSchema = z.object({
       type: z.enum(PAYER_TYPES).default('cash'),
       region: z.string().max(40).optional(),
       cnic: z.string().max(20).optional(),
+      /** Phase 5: panel / insurance. */
+      payerId: z.string().optional(),
+      memberNo: z.string().trim().max(40).optional(),
     })
     .default({ type: 'cash' }),
   referredBy: z.string().trim().max(120).optional(),
@@ -177,6 +182,10 @@ export async function createToken(ctx: ApiContext, input: CreateTokenInput) {
     }
   }
 
+  // Phase 5: corporate panel / insurance (rate card + co-pay).
+  const isPanel = input.payer.type === 'panel';
+  const panel = isPanel ? await loadPanel(ctx, input.payer.payerId, 'opd') : null;
+
   const today = pkDate();
   // CareFlow bug: a returning patient reset their old token to Waiting. Here we block a second
   // open token with the same doctor and point to the existing one.
@@ -195,10 +204,10 @@ export async function createToken(ctx: ApiContext, input: CreateTokenInput) {
   }
 
   // Build charge lines (F3).
-  const payerShare = isGovt ? ('scheme' as const) : ('patient' as const);
+  const payerShare = isGovt || isPanel ? ('scheme' as const) : ('patient' as const);
   const charges: Partial<ChargeLineDoc>[] = [];
   if (doctor) {
-    const price = consultationPrice(input.feeType, doctor.consultationFee, input.customFee);
+    const price = panel?.consultationFee != null ? rs(panel.consultationFee) : consultationPrice(input.feeType, doctor.consultationFee, input.customFee);
     const discount = rs(input.discount);
     checkDiscount(ctx, price, discount, 'Consultation');
     charges.push({
@@ -207,8 +216,9 @@ export async function createToken(ctx: ApiContext, input: CreateTokenInput) {
       doctorId: doctor._id,
       feeType: input.feeType,
       price,
-      discount: isGovt ? 0 : discount,
+      discount: isGovt || isPanel ? 0 : discount,
       payerShare,
+      coPay: panel ? coPayOf(price, panel.coPayPercent) : undefined,
       refunds: [],
       addedBy: ctx.user.id,
       addedAt: new Date(),
@@ -221,16 +231,18 @@ export async function createToken(ctx: ApiContext, input: CreateTokenInput) {
     for (const item of input.services) {
       const svc = byId.get(item.serviceId);
       if (!svc) throw new ApiError(404, 'A selected test/service was not found.');
-      const discount = isGovt ? 0 : rs(item.discount);
+      const discount = isGovt || isPanel ? 0 : rs(item.discount);
       checkDiscount(ctx, svc.price, discount, svc.name);
+      const price = panel ? panelPrice(svc.price, String(svc._id), panel) : rs(svc.price);
       charges.push({
         kind: 'service',
         serviceId: svc._id,
         label: svc.name,
         doctorId: svc.earningDoctorId,
-        price: rs(svc.price),
+        price,
         discount,
         payerShare,
+        coPay: panel ? coPayOf(price, panel.coPayPercent) : undefined,
         status: svc.category === 'lab' || svc.category === 'radiology' ? 'pending' : undefined,
         refunds: [],
         addedBy: ctx.user.id,
@@ -275,7 +287,9 @@ export async function createToken(ctx: ApiContext, input: CreateTokenInput) {
                 region: input.payer.region,
                 cnic: input.payer.cnic || patient.cnic,
               }
-            : { type: 'cash' },
+            : panel
+              ? { type: 'panel', scheme: panel.name, payerId: panel._id, coPayPercent: panel.coPayPercent, memberNo: input.payer.memberNo }
+              : { type: 'cash' },
           referredBy: input.referredBy,
           reason: input.reason,
           notes: input.notes,
@@ -304,6 +318,7 @@ export async function createToken(ctx: ApiContext, input: CreateTokenInput) {
     }
     await doc.save({ session });
     await syncTokenEarnings(ctx, doc, session);
+    await syncTokenClaim(ctx, doc, session);
     await createOrdersForToken(ctx, doc, session);
     return doc;
   });
@@ -378,7 +393,8 @@ export async function addCharge(ctx: ApiContext, id: string, input: z.infer<type
   const result = await withTransaction(async (session) => {
     const token = await loadToken(ctx, id, session);
     if (token.status === 'cancelled') throw new ApiError(400, 'This token is cancelled.');
-    const payerShare = token.payer.type === 'govt_card' ? ('scheme' as const) : ('patient' as const);
+    const payerShare = token.payer.type === 'govt_card' || token.payer.type === 'panel' ? ('scheme' as const) : ('patient' as const);
+    const panel = token.payer.type === 'panel' ? await loadPanel(ctx, String(token.payer.payerId), 'opd', session) : null;
     let line: Partial<ChargeLineDoc>;
     if (input.kind === 'service') {
       const svc = await Service.findOne({ _id: input.serviceId, businessId: ctx.businessId, isActive: true })
@@ -392,7 +408,7 @@ export async function addCharge(ctx: ApiContext, id: string, input: z.infer<type
         serviceId: svc._id,
         label: svc.name,
         doctorId: svc.earningDoctorId,
-        price: rs(svc.price),
+        price: panel ? panelPrice(svc.price, String(svc._id), panel) : rs(svc.price),
         discount,
         payerShare,
         status: svc.category === 'lab' || svc.category === 'radiology' ? 'pending' : undefined,
@@ -408,9 +424,10 @@ export async function addCharge(ctx: ApiContext, id: string, input: z.infer<type
         payerShare,
       };
     }
+    if (panel) line.coPay = coPayOf(rs(line.price ?? 0), panel.coPayPercent);
     token.charges.push({ ...line, refunds: [], addedBy: ctx.user.id, addedAt: new Date() } as never);
 
-    if (payerShare === 'patient' && input.payment) {
+    if ((payerShare === 'patient' || panel) && input.payment) {
       const { due } = tokenTotals(token);
       const paid = Math.min(rs(input.payment.amount ?? due), due);
       if (input.payment.method === 'credit') await takePayment(ctx, token, due, 'credit', session);
@@ -418,6 +435,7 @@ export async function addCharge(ctx: ApiContext, id: string, input: z.infer<type
     }
     await token.save({ session });
     await syncTokenEarnings(ctx, token, session);
+    await syncTokenClaim(ctx, token, session);
     await createOrdersForToken(ctx, token, session);
     return { token, line };
   });
@@ -514,6 +532,7 @@ export async function refundLine(ctx: ApiContext, id: string, input: z.infer<typ
     }
     await token.save({ session });
     await syncTokenEarnings(ctx, token, session);
+    await syncTokenClaim(ctx, token, session);
     if (lineRefundable(line) === 0) await cancelOrders(ctx, token._id, [line._id], session);
     return { token, line };
   });
@@ -591,6 +610,7 @@ export async function cancelToken(ctx: ApiContext, id: string, input: z.infer<ty
     token.cancel = { at: new Date(), by: ctx.user.id, reason: input.reason };
     await token.save({ session });
     await syncTokenEarnings(ctx, token, session);
+    await syncTokenClaim(ctx, token, session);
     await cancelOrders(ctx, token._id, 'all', session);
     await Appointment.updateMany(
       { businessId: ctx.businessId, tokenId: token._id, status: { $in: ['checked_in', 'completed'] } },

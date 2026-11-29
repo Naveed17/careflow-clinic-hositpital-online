@@ -31,6 +31,7 @@ import {
 import { DoctorAvatar } from '@/components/DoctorAvatar';
 import { PatientPicker } from '@/features/patients/PatientPicker';
 import { api, errorMessage } from '@/lib/api-client';
+import { PanelPicker, usePayers } from '@/features/panels/PanelPicker';
 import type { PatientView, ServiceView, TokenView } from '@/lib/client-types';
 import { formatRs, rs } from '@/lib/money';
 import {
@@ -85,6 +86,10 @@ export function IssueTokenDialog({
   const [payer, setPayer] = useState<'cash' | 'govt_card'>('cash');
   const [region, setRegion] = useState('');
   const [cnic, setCnic] = useState('');
+  const [panelId, setPanelId] = useState('');
+  const [memberNo, setMemberNo] = useState('');
+  const { data: payers = [] } = usePayers();
+  const panel = payers.find((p) => p._id === panelId) ?? null;
   const [referredBy, setReferredBy] = useState('');
   const [reason, setReason] = useState('');
   const [notes, setNotes] = useState('');
@@ -97,7 +102,7 @@ export function IssueTokenDialog({
   const doctor = doctors.find((d) => d._id === doctorId) ?? null;
   const department = departments.find((d) => d._id === (departmentId || doctor?.departmentId));
   const govtAllowed = Boolean(settings.govtCardOpd && department?.govtCard.enabled);
-  const isGovt = payer === 'govt_card' && govtAllowed;
+  const isGovt = payer === 'govt_card' && govtAllowed && !panelId;
 
   const consult = !testOnly && doctor ? consultationPrice(feeType, doctor.consultationFee, Number(customFee || 0)) : 0;
   const consultDiscount = isGovt ? 0 : Math.min(rs(discount || 0), consult);
@@ -126,11 +131,16 @@ export function IssueTokenDialog({
           customFee: feeType === 'custom' ? Number(customFee || 0) : undefined,
           discount: consultDiscount,
           services: picked.map((s) => ({ serviceId: s._id, discount: 0 })),
-          payer: isGovt ? { type: 'govt_card', region: region || undefined, cnic: cnic.replace(/\D/g, '') || undefined } : { type: 'cash' },
+          payer: panel
+            ? { type: 'panel', payerId: panel._id, memberNo: memberNo || undefined }
+            : isGovt
+              ? { type: 'govt_card', region: region || undefined, cnic: cnic.replace(/\D/g, '') || undefined }
+              : { type: 'cash' },
           referredBy: referredBy || undefined,
           reason: reason || undefined,
           notes: notes || undefined,
-          payment: isGovt ? undefined : { method, amount: method === 'credit' ? undefined : receivedNum },
+          // Panel: the server works out the co-pay from the rate card; take it in full by the chosen method.
+          payment: isGovt ? undefined : panel ? { method } : { method, amount: method === 'credit' ? undefined : receivedNum },
         },
       }),
     onSuccess: (token) => {
@@ -273,6 +283,8 @@ export function IssueTokenDialog({
             </Box>
           )}
 
+          <PanelPicker where="opd" payerId={panelId} setPayerId={setPanelId} memberNo={memberNo} setMemberNo={setMemberNo} />
+
           {!more ? (
             <Button size="small" onClick={() => setMore(true)} sx={{ alignSelf: 'flex-start' }}>
               + Referred by, reason, notes
@@ -297,9 +309,14 @@ export function IssueTokenDialog({
             <Stack direction="row" justifyContent="space-between" alignItems="center">
               <Typography fontWeight={700}>Total</Typography>
               <Typography fontWeight={900} fontSize={22}>
-                {isGovt ? 'Rs. 0' : formatRs(total)}
+                {isGovt ? 'Rs. 0' : panel ? `≈ ${formatRs(Math.round((total * panel.coPayPercent) / 100))}` : formatRs(total)}
               </Typography>
             </Stack>
+            {panel && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                Patient pays the {panel.coPayPercent}% co-pay (exact amount from {panel.name} rates on the receipt); the rest is claimed from the panel.
+              </Typography>
+            )}
             {isGovt ? (
               <Typography variant="caption" color="text.secondary">
                 Patient pays nothing. {formatRs(total)} is claimed from {settings.govtCardSchemeName || 'the scheme'}.

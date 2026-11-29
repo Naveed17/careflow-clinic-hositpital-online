@@ -12,6 +12,7 @@ import HotelOutlinedIcon from '@mui/icons-material/HotelOutlined';
 import EmergencyOutlinedIcon from '@mui/icons-material/EmergencyOutlined';
 import BedOutlinedIcon from '@mui/icons-material/BedOutlined';
 import ContentCutOutlinedIcon from '@mui/icons-material/ContentCutOutlined';
+import HealthAndSafetyOutlinedIcon from '@mui/icons-material/HealthAndSafetyOutlined';
 import WaterDropOutlinedIcon from '@mui/icons-material/WaterDropOutlined';
 import MonitorHeartOutlinedIcon from '@mui/icons-material/MonitorHeartOutlined';
 import SavingsOutlinedIcon from '@mui/icons-material/SavingsOutlined';
@@ -53,6 +54,7 @@ const NAV_ITEMS: NavigationItem[] = [
   { module: 'pharmacy', label: 'Pharmacy', path: '/pharmacy', icon: <MedicationOutlinedIcon /> },
   { module: 'cash_shifts', label: 'Cash Shifts', path: '/cash-shifts', icon: <PointOfSaleOutlinedIcon /> },
   { module: 'doctors', label: 'Doctors', path: '/doctors', icon: <LocalHospitalOutlinedIcon /> },
+  { module: 'panels', label: 'Panels & Claims', path: '/panels', icon: <HealthAndSafetyOutlinedIcon /> },
   { module: 'doctor_payouts', label: 'Doctor Payouts', path: '/doctor-payouts', icon: <RequestQuoteOutlinedIcon /> },
   { module: 'staff', label: 'Staff', path: '/staff', icon: <BadgeOutlinedIcon /> },
   { module: 'expenses', label: 'Expenses', path: '/expenses', icon: <ReceiptLongOutlinedIcon /> },

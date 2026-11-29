@@ -23,6 +23,7 @@ import { FormDialogTitle, SubmitButton, dialogActionsSx, dialogCancelBtnSx, dial
 import { PatientPicker } from '@/features/patients/PatientPicker';
 import { useBusinessSettings, useDepartments, useDoctors } from '@/features/opd/queries';
 import { api, errorMessage } from '@/lib/api-client';
+import { PanelPicker } from '@/features/panels/PanelPicker';
 import type { PatientView } from '@/lib/client-types';
 import { formatRs } from '@/lib/money';
 import { REGION_LABEL, regionFromCnic } from '@/lib/opd';
@@ -122,6 +123,8 @@ export function AdmitDialog({ initialBedId, onClose, onDone }: { initialBedId?: 
   const [doctorId, setDoctorId] = useState('');
   const [bedId, setBedId] = useState(initialBedId ?? '');
   const [payer, setPayer] = useState<'cash' | 'govt_card'>('cash');
+  const [panelId, setPanelId] = useState('');
+  const [memberNo, setMemberNo] = useState('');
   const [cnic, setCnic] = useState('');
   const [region, setRegion] = useState('');
   const [advance, setAdvance] = useState('');
@@ -140,7 +143,11 @@ export function AdmitDialog({ initialBedId, onClose, onDone }: { initialBedId?: 
           departmentId: departmentId || undefined,
           doctorId,
           bedId,
-          payer: payer === 'govt_card' ? { type: 'govt_card', cnic: cnic.replace(/\D/g, ''), region: region || undefined } : { type: 'cash' },
+          payer: panelId
+            ? { type: 'panel', payerId: panelId, memberNo: memberNo || undefined }
+            : payer === 'govt_card'
+              ? { type: 'govt_card', cnic: cnic.replace(/\D/g, ''), region: region || undefined }
+              : { type: 'cash' },
           advance: { amount: Number(advance || 0), method },
           complaint: complaint || undefined,
           diagnosis: diagnosis || undefined,
@@ -180,7 +187,8 @@ export function AdmitDialog({ initialBedId, onClose, onDone }: { initialBedId?: 
             </TextField>
           </Box>
           <BedSelect value={bedId} onChange={setBedId} emergency={false} label="Ward & bed" />
-          <PayerBlock allowed={Boolean(business?.settings.govtCardIpd)} scheme={business?.settings.govtCardSchemeName || 'Sehat Card'} payer={payer} setPayer={setPayer} cnic={cnic} setCnic={setCnic} region={region} setRegion={setRegion} />
+          {!panelId && <PayerBlock allowed={Boolean(business?.settings.govtCardIpd)} scheme={business?.settings.govtCardSchemeName || 'Sehat Card'} payer={payer} setPayer={setPayer} cnic={cnic} setCnic={setCnic} region={region} setRegion={setRegion} />}
+          <PanelPicker where="ipd" payerId={panelId} setPayerId={setPanelId} memberNo={memberNo} setMemberNo={setMemberNo} />
           {payer === 'cash' && (
             <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr auto' }, alignItems: 'center' }}>
               <TextField label="Advance (Rs)" type="number" value={advance} onChange={(e) => setAdvance(e.target.value)} />
@@ -228,6 +236,8 @@ export function ErDialog({ initialBedId, onClose, onDone }: { initialBedId?: str
   const [complaint, setComplaint] = useState('');
   const [v, setV] = useState({ bp: '', pulse: '', temp: '', spo2: '' });
   const [payer, setPayer] = useState<'cash' | 'govt_card'>('cash');
+  const [panelId, setPanelId] = useState('');
+  const [memberNo, setMemberNo] = useState('');
   const [cnic, setCnic] = useState('');
   const [region, setRegion] = useState('');
   const [advance, setAdvance] = useState('');
@@ -253,7 +263,11 @@ export function ErDialog({ initialBedId, onClose, onDone }: { initialBedId?: str
           doctorId: doctorId || undefined,
           complaint: complaint || undefined,
           vitals: Object.fromEntries(Object.entries(v).filter(([, x]) => x !== '')),
-          payer: payer === 'govt_card' ? { type: 'govt_card', cnic: cnic.replace(/\D/g, ''), region: region || undefined } : { type: 'cash' },
+          payer: panelId
+            ? { type: 'panel', payerId: panelId, memberNo: memberNo || undefined }
+            : payer === 'govt_card'
+              ? { type: 'govt_card', cnic: cnic.replace(/\D/g, ''), region: region || undefined }
+              : { type: 'cash' },
           advance: { amount: Number(advance || 0), method: 'cash' },
         },
       }),
@@ -333,7 +347,8 @@ export function ErDialog({ initialBedId, onClose, onDone }: { initialBedId?: str
             <TextField size="small" label="Temp °F" value={v.temp} onChange={(e) => setV({ ...v, temp: e.target.value })} />
             <TextField size="small" label="SpO₂" value={v.spo2} onChange={(e) => setV({ ...v, spo2: e.target.value })} />
           </Box>
-          <PayerBlock allowed={Boolean(business?.settings.govtCardIpd)} scheme={business?.settings.govtCardSchemeName || 'Sehat Card'} payer={payer} setPayer={setPayer} cnic={cnic} setCnic={setCnic} region={region} setRegion={setRegion} />
+          {!panelId && <PayerBlock allowed={Boolean(business?.settings.govtCardIpd)} scheme={business?.settings.govtCardSchemeName || 'Sehat Card'} payer={payer} setPayer={setPayer} cnic={cnic} setCnic={setCnic} region={region} setRegion={setRegion} />}
+          <PanelPicker where="ipd" payerId={panelId} setPayerId={setPanelId} memberNo={memberNo} setMemberNo={setMemberNo} />
           {payer === 'cash' && <TextField label="Advance (cash, optional)" type="number" value={advance} onChange={(e) => setAdvance(e.target.value)} />}
         </Stack>
       </DialogContent>

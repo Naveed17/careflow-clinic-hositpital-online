@@ -46,6 +46,7 @@ const chargeLineSchema = new Schema(
     discount: { type: Number, default: 0, min: 0 },
     /** Who pays this line: the patient, or the govt card scheme. */
     payerShare: { type: String, enum: ['patient', 'scheme'], default: 'patient' },
+    coPay: Number, // phase 5: patient's part of a panel line
     status: { type: String, enum: LINE_STATUSES }, // tests: pending → processing → ready
     reportUrl: String,
     refunds: { type: [refundSchema], default: [] },
@@ -97,6 +98,10 @@ const tokenSchema = new Schema(
       scheme: String, // e.g. Sehat Card
       region: String,
       cnic: String,
+      /** Phase 5: panel / insurance from the payer master. */
+      payerId: { type: Schema.Types.ObjectId, ref: 'Payer' },
+      coPayPercent: Number,
+      memberNo: String,
     },
     referredBy: String,
     reason: String,
@@ -152,6 +157,7 @@ export interface ChargeLineDoc {
   price: number;
   discount: number;
   payerShare: 'patient' | 'scheme';
+  coPay?: number;
   status?: LineStatus;
   reportUrl?: string;
   refunds: RefundDoc[];
@@ -179,7 +185,7 @@ export interface TokenDoc {
   patientSnapshot: { name: string; mrNumber: number; guardian?: string; age?: string; gender?: string; phone?: string };
   doctorId?: mongoose.Types.ObjectId;
   departmentId?: mongoose.Types.ObjectId;
-  payer: { type: PayerType; scheme?: string; region?: string; cnic?: string };
+  payer: { type: PayerType; scheme?: string; region?: string; cnic?: string; payerId?: mongoose.Types.ObjectId; coPayPercent?: number; memberNo?: string };
   referredBy?: string;
   reason?: string;
   notes?: string;

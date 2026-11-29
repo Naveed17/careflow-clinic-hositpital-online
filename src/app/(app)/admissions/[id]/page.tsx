@@ -24,6 +24,7 @@ import { admissionSlipHtml, dischargeBillHtml, dischargeSummaryHtml, gatePassHtm
 import { TRIAGE_COLOR, type AdmissionDetailView } from '@/features/ipd/types';
 import { ChartTab, DischargeTab, IndentsTab, MarTab } from '@/features/nursing/NursingTabs';
 import { BookProcedureDialog } from '@/features/procedures/ProcedureDialogs';
+import { PackageDialog } from '@/features/panels/PackageDialog';
 
 const card = { p: 2.25, borderRadius: '20px', border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' } as const;
 const PAY_LABEL = { advance: 'Advance', deposit: 'Deposit', final: 'Final payment', returned: 'Money returned' } as const;
@@ -50,6 +51,7 @@ function AdmissionInner() {
   const [tab, setTab] = useState<'bill' | 'vitals' | 'chart' | 'mar' | 'indents' | 'lab' | 'ot' | 'discharge'>('bill');
   const [printMenu, setPrintMenu] = useState<HTMLElement | null>(null);
   const [bookOt, setBookOt] = useState(false);
+  const [pkgOpen, setPkgOpen] = useState(false);
   const autoPrinted = useRef(false);
 
   // After admit / ER register: print the slip once.
@@ -133,10 +135,20 @@ function AdmissionInner() {
             <Typography variant="body2" sx={{ opacity: 0.85 }}>
               Net {formatRs(b.net)} · Paid {formatRs(b.paid)}
             </Typography>
+            {a.payer.type === 'panel' && (
+              <Typography variant="body2" sx={{ opacity: 0.85 }}>
+                {a.payer.scheme}: {formatRs(b.schemeDue)} · patient {a.payer.coPayPercent ?? 0}% = {formatRs(b.patientShare)}
+              </Typography>
+            )}
             <Stack direction="row" spacing={1} sx={{ mt: 1.5, justifyContent: { md: 'flex-end' } }}>
               <Button variant="outlined" startIcon={<PrintOutlinedIcon />} onClick={(e) => setPrintMenu(e.currentTarget)} sx={{ color: '#fff', borderColor: alpha('#fff', 0.5), borderRadius: 2 }}>
                 Print
               </Button>
+              {open && (
+                <Button variant="outlined" onClick={() => setPkgOpen(true)} sx={{ color: '#fff', borderColor: alpha('#fff', 0.5), borderRadius: 2 }}>
+                  {a.package?.packageId ? 'Package' : 'Add package'}
+                </Button>
+              )}
               {open && (
                 <Button variant="contained" onClick={() => setAction('discharge')} sx={{ bgcolor: '#fff', color: 'grey.900', fontWeight: 800, borderRadius: 2, '&:hover': { bgcolor: alpha('#fff', 0.9) } }}>
                   Discharge
@@ -206,6 +218,19 @@ function AdmissionInner() {
             <Typography fontWeight={800} sx={{ mb: 1 }}>
               Charges
             </Typography>
+            {a.package?.packageId && (
+              <Stack direction="row" justifyContent="space-between" sx={{ py: 0.75, borderBottom: '1px solid', borderColor: 'divider' }}>
+                <Box>
+                  <Typography fontWeight={700} fontSize={14}>
+                    Package: {a.package.name}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    includes {a.package.roomDays ?? 0} ward day(s){b.roomIncluded ? ` (${formatRs(b.roomIncluded)} of room)` : ''} and the lines marked “in package”
+                  </Typography>
+                </Box>
+                <Typography fontWeight={800}>{formatRs(b.package)}</Typography>
+              </Stack>
+            )}
             {b.roomLines.map((r, i) => (
               <Stack key={`room-${i}`} direction="row" justifyContent="space-between" sx={{ py: 0.75, borderBottom: '1px solid', borderColor: 'divider' }}>
                 <Box>
@@ -231,12 +256,14 @@ function AdmissionInner() {
                         {c.label}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
-                        {[c.date, formatRs(c.price), c.discount ? `disc ${formatRs(c.discount)}` : '', c.status, c.payerShare === 'scheme' ? 'scheme' : '', c.addedByName].filter(Boolean).join(' · ')}
+                        {[c.packageId ? 'in package' : '', c.date, formatRs(c.price), c.discount ? `disc ${formatRs(c.discount)}` : '', c.status, c.payerShare === 'scheme' ? 'scheme' : '', c.addedByName].filter(Boolean).join(' · ')}
                       </Typography>
                     </Box>
                     <Stack direction="row" alignItems="center" spacing={0.5}>
                       <Box sx={{ textAlign: 'right' }}>
-                        <Typography fontWeight={800}>{formatRs(net)}</Typography>
+                        <Typography fontWeight={800} sx={c.packageId ? { textDecoration: 'line-through', opacity: 0.5 } : undefined}>
+                          {formatRs(net)}
+                        </Typography>
                         {ref > 0 && (
                           <Typography variant="caption" color="error.main" fontWeight={700}>
                             −{formatRs(ref)} refunded
@@ -432,6 +459,7 @@ function AdmissionInner() {
         {!open && a.discharge?.gatePassNumber && <MenuItem onClick={() => { setPrintMenu(null); if (business) print(gatePassHtml(data, business)); }}>Gate pass</MenuItem>}
       </Menu>
 
+      {pkgOpen && <PackageDialog admissionId={a._id} current={a.package?.packageId ?? null} onClose={() => (setPkgOpen(false), void refetch())} />}
       {bookOt && <BookProcedureDialog target={{ admissionId: a._id }} title={`Book OT / procedure: ${a.patientSnapshot.name}`} onClose={() => (setBookOt(false), void refetch())} />}
       {action && (
         <AdmissionActionDialog

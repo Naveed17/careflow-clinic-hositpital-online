@@ -88,7 +88,24 @@ const admissionSchema = new Schema(
     admittedAt: { type: Date, default: Date.now },
     convertedToIpdAt: Date,
     stays: { type: [staySchema], default: [] },
-    payer: { type: { type: String, enum: ['cash', 'govt_card'], default: 'cash' }, scheme: String, cnic: String, region: String },
+    payer: {
+      type: { type: String, enum: ['cash', 'govt_card', 'panel'], default: 'cash' },
+      scheme: String,
+      cnic: String,
+      region: String,
+      /** Phase 5: panel / insurance from the payer master. */
+      payerId: { type: Schema.Types.ObjectId, ref: 'Payer' },
+      coPayPercent: Number,
+      memberNo: String,
+    },
+    /** Phase 5: fixed-price package; covered lines carry its packageId. */
+    package: {
+      packageId: Schema.Types.ObjectId,
+      name: String,
+      price: Number,
+      roomDays: Number,
+      covers: { visits: Boolean, procedures: Boolean, medicines: Boolean, serviceIds: [Schema.Types.ObjectId] },
+    },
     charges: { type: [chargeSchema], default: [] },
     payments: { type: [paymentSchema], default: [] },
     discount: { amount: { type: Number, default: 0 }, reason: String },
@@ -179,7 +196,8 @@ export interface AdmissionDoc {
   admittedAt: Date;
   convertedToIpdAt?: Date;
   stays: StayDoc[];
-  payer: { type: 'cash' | 'govt_card'; scheme?: string; cnic?: string; region?: string };
+  payer: { type: 'cash' | 'govt_card' | 'panel'; scheme?: string; cnic?: string; region?: string; payerId?: mongoose.Types.ObjectId; coPayPercent?: number; memberNo?: string };
+  package?: { packageId?: mongoose.Types.ObjectId; name?: string; price?: number; roomDays?: number; covers?: { visits?: boolean; procedures?: boolean; medicines?: boolean; serviceIds?: mongoose.Types.ObjectId[] } };
   charges: IpdChargeDoc[];
   payments: IpdPaymentDoc[];
   discount: { amount: number; reason?: string };

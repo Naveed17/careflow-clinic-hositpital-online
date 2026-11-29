@@ -63,6 +63,9 @@ export interface AdmissionRow {
 
 export interface BillView {
   roomLines: RoomLine[];
+  package: number;
+  roomIncluded: number;
+  patientShare: number;
   room: number;
   visits: number;
   services: number;
@@ -87,6 +90,7 @@ export interface ChargeView {
   price: number;
   discount: number;
   payerShare: 'patient' | 'scheme';
+  packageId?: string;
   status?: 'pending' | 'processing' | 'ready';
   refunds: { _id: string; amount: number; reason: string; at: string; byName?: string }[];
   addedByName?: string;
@@ -109,7 +113,8 @@ export interface AdmissionView {
   admittedAt: string;
   convertedToIpdAt?: string;
   stays: { _id: string; bedId: string; wardName?: string; bedName?: string; rateType: 'daily' | 'hourly'; rate: number; from: string; to?: string }[];
-  payer: { type: 'cash' | 'govt_card'; scheme?: string; cnic?: string; region?: string };
+  payer: { type: 'cash' | 'govt_card' | 'panel'; scheme?: string; cnic?: string; region?: string; payerId?: string; coPayPercent?: number; memberNo?: string };
+  package?: { packageId?: string; name?: string; price?: number; roomDays?: number };
   charges: ChargeView[];
   payments: { _id: string; kind: 'advance' | 'deposit' | 'final' | 'returned'; amount: number; method: string; receiptNumber?: number; at: string; byName?: string; note?: string }[];
   discount: { amount: number; reason?: string };
