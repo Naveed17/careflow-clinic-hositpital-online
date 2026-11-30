@@ -53,7 +53,7 @@ const NAV_ITEMS: NavigationItem[] = [
   { module: 'lab', label: 'Lab', path: '/lab', icon: <BiotechOutlinedIcon /> },
   { module: 'pharmacy', label: 'Pharmacy', path: '/pharmacy', icon: <MedicationOutlinedIcon /> },
   { module: 'cash_shifts', label: 'Cash Shifts', path: '/cash-shifts', icon: <PointOfSaleOutlinedIcon /> },
-  { module: 'doctors', label: 'Doctors', path: '/doctors', icon: <LocalHospitalOutlinedIcon /> },
+  { module: 'doctors', label: 'OPD Setup', path: '/opd-setup', icon: <LocalHospitalOutlinedIcon /> },
   { module: 'panels', label: 'Panels & Claims', path: '/panels', icon: <HealthAndSafetyOutlinedIcon /> },
   { module: 'doctor_payouts', label: 'Doctor Payouts', path: '/doctor-payouts', icon: <RequestQuoteOutlinedIcon /> },
   { module: 'staff', label: 'Staff', path: '/staff', icon: <BadgeOutlinedIcon /> },

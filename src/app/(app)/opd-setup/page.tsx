@@ -325,7 +325,7 @@ export default function DoctorsPage() {
       <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'flex-end' }} gap={2}>
         <Box>
           <Typography variant="h4" fontWeight={900} sx={{ letterSpacing: '-0.02em' }}>
-            Doctors & OPD setup
+            OPD Setup
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
             Doctors, departments and the tests/services price list used on tokens.

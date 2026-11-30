@@ -241,8 +241,8 @@ function TokensPageInner() {
                     </Button>
                   )}
                   {doctors.length === 0 && user.modules.includes('doctors') && (
-                    <Button variant="outlined" sx={{ mt: 2, borderRadius: 2 }} onClick={() => router.push('/doctors')}>
-                      Go to Doctors
+                    <Button variant="outlined" sx={{ mt: 2, borderRadius: 2 }} onClick={() => router.push('/opd-setup')}>
+                      Go to OPD Setup
                     </Button>
                   )}
                 </Box>

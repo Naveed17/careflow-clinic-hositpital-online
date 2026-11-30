@@ -95,7 +95,7 @@ export const MODULE_LABEL: Record<ModuleKey, string> = {
   bed_board: 'Bed Board',
   ot: 'Operation Theatre',
   doctor_payouts: 'Doctor Payouts',
-  doctors: 'Doctors & OPD setup',
+  doctors: 'OPD Setup (doctors, departments, tests)',
   cash_shifts: 'Cash Shifts',
   staff: 'Staff',
   expenses: 'Expenses',
@@ -194,7 +194,7 @@ export interface PermissionSet {
   canWriteOffDamage: boolean;
   /** Delete records (expenses, products, …). Always with a reason, always logged. */
   canDelete: boolean;
-  /** 0–100. Max discount this user may give without approval. */
+  /** 0–100. Max discount this user may give; above it the server refuses. */
   maxDiscountPercent: number;
   /** Largest single refund in Rs; 0 = no limit (phase 10). */
   maxRefundAmount: number;

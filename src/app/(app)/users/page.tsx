@@ -278,7 +278,7 @@ function UserDialog({ user, branches, onClose }: { user: UserRow | null; branche
             </Box>
             <Box sx={{ mt: 1.5, p: 1.5, borderRadius: 2, bgcolor: alpha(theme.palette.primary.main, 0.05), display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
               <Typography fontSize={13.5} fontWeight={600}>
-                Max discount without approval
+                Max discount (%)
               </Typography>
               <TextField
                 size="small"

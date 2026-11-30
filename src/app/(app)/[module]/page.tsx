@@ -20,7 +20,7 @@ const PATH_MODULE: Record<string, { module: ModuleKey; label: string; step: stri
   emergency: { module: 'emergency', label: 'Emergency', step: 'Step 7: Hospital' },
   'bed-board': { module: 'bed_board', label: 'Bed Board', step: 'Step 7: Hospital' },
   ot: { module: 'ot', label: 'Operation Theatre', step: 'Step 7: Hospital' },
-  doctors: { module: 'doctors', label: 'Doctors', step: 'Step 3: Patients + OPD' },
+  'opd-setup': { module: 'doctors', label: 'OPD Setup', step: 'Step 3: Patients + OPD' },
   'doctor-payouts': { module: 'doctor_payouts', label: 'Doctor Payouts', step: 'Step 8: Commission + HR' },
   'cash-shifts': { module: 'cash_shifts', label: 'Cash Shifts', step: 'Step 6: Cash, expenses, reports' },
   staff: { module: 'staff', label: 'Staff', step: 'Step 8: Commission + HR' },
