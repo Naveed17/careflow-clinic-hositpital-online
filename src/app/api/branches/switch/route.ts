@@ -14,7 +14,7 @@ export const POST = withApi({}, async (req, ctx) => {
   const b = await Branch.findOne({ _id: branchId, businessId: ctx.businessId, isActive: true }).lean();
   if (!b) throw new ApiError(404, 'Branch not found.');
   const store = await cookies();
-  store.set(BRANCH_COOKIE, String(b._id), sessionCookieOptions);
+  store.set(BRANCH_COOKIE, String(b._id), await sessionCookieOptions());
   await writeAudit(ctx, { action: 'branch.switch', entity: 'Branch', entityId: String(b._id), entityLabel: b.name });
   return { ok: true, name: b.name };
 });

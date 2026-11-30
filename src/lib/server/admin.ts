@@ -300,7 +300,7 @@ export async function impersonate(admin: ResolvedSession, id: string, input: z.i
   await audit(admin, b._id, 'tenant.impersonate', b.name, { as: owner.email }, input.reason);
   const token = await createSessionToken(String(owner._id), owner.passwordChangedAt?.getTime() ?? 0);
   const store = await cookies();
-  store.set(SESSION_COOKIE, token, sessionCookieOptions);
+  store.set(SESSION_COOKIE, token, await sessionCookieOptions());
   store.delete(BRANCH_COOKIE);
   return { ok: true, redirect: '/dashboard' };
 }

@@ -30,7 +30,7 @@ export async function POST(req: Request): Promise<Response> {
 
     // Keep this browser logged in with a fresh token.
     const token = await createSessionToken(String(user._id), user.passwordChangedAt.getTime());
-    (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions);
+    (await cookies()).set(SESSION_COOKIE, token, await sessionCookieOptions());
 
     await AuditLog.create({
       businessId: user.businessId ?? undefined,

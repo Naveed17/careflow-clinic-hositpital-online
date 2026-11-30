@@ -1,6 +1,6 @@
 import 'server-only';
 import { SignJWT, jwtVerify } from 'jose';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import mongoose from 'mongoose';
 import { connectDb } from './db';
 import { User } from '@/models/User';
@@ -55,13 +55,30 @@ export async function verifySessionToken(token: string | undefined): Promise<Tok
   }
 }
 
-export const sessionCookieOptions = {
-  httpOnly: true,
-  sameSite: 'lax' as const,
-  secure: process.env.NODE_ENV === 'production',
-  path: '/',
-  maxAge: SESSION_HOURS * 60 * 60,
-};
+/**
+ * Cookie settings for the login and branch cookies. `secure` follows the real
+ * connection: a browser drops a Secure cookie on plain http (e.g. a VPS reached
+ * by IP before HTTPS is set up), so login would silently fail there.
+ * COOKIE_SECURE=true|false overrides; behind a proxy, send X-Forwarded-Proto.
+ */
+export async function sessionCookieOptions() {
+  const forced = process.env.COOKIE_SECURE?.trim().toLowerCase();
+  let secure: boolean;
+  if (forced === 'true' || forced === 'false') {
+    secure = forced === 'true';
+  } else {
+    const h = await headers();
+    const proto = h.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+    secure = proto ? proto === 'https' : process.env.NODE_ENV === 'production';
+  }
+  return {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure,
+    path: '/',
+    maxAge: SESSION_HOURS * 60 * 60,
+  };
+}
 
 /** Everything a request needs about who is calling. Loaded fresh from the DB each time. */
 export interface ResolvedSession {

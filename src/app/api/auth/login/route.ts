@@ -50,7 +50,7 @@ export async function POST(req: Request): Promise<Response> {
 
     const token = await createSessionToken(String(user._id), user.passwordChangedAt?.getTime() ?? 0);
     const store = await cookies();
-    store.set(SESSION_COOKIE, token, sessionCookieOptions);
+    store.set(SESSION_COOKIE, token, await sessionCookieOptions());
     store.delete(BRANCH_COOKIE);
 
     await AuditLog.create({
