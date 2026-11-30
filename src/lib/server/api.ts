@@ -94,6 +94,15 @@ export function errorResponse(err: unknown): Response {
   if (err instanceof mongoose.Error.ValidationError) {
     return Response.json({ error: Object.values(err.errors)[0]?.message ?? 'Invalid data' }, { status: 400 });
   }
+  // Atlas unreachable (no internet, or this computer's IP not in Atlas Network Access).
+  const name = (err as { name?: string } | null)?.name ?? '';
+  if (/MongooseServerSelectionError|MongoServerSelectionError|MongoNetworkError|MongoNetworkTimeoutError/.test(name)) {
+    console.error('[api] database unreachable:', (err as Error).message);
+    return Response.json(
+      { error: "Can't reach the database. Check the internet; on MongoDB Atlas, add this computer's IP under Network Access." },
+      { status: 503 },
+    );
+  }
   console.error('[api]', err);
   return Response.json({ error: 'Something went wrong. Please try again.' }, { status: 500 });
 }

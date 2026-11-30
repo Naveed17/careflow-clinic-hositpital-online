@@ -11,7 +11,7 @@ export async function connectDb(): Promise<typeof mongoose> {
   if (!uri) throw new Error('MONGODB_URI is not set. Copy .env.example to .env.local.');
   if (!globalForMongo.mongoosePromise) {
     mongoose.set('strictQuery', true);
-    globalForMongo.mongoosePromise = mongoose.connect(uri, { maxPoolSize: 20 }).catch((err) => {
+    globalForMongo.mongoosePromise = mongoose.connect(uri, { maxPoolSize: 20, serverSelectionTimeoutMS: 10_000 }).catch((err) => {
       globalForMongo.mongoosePromise = undefined;
       throw err;
     });
