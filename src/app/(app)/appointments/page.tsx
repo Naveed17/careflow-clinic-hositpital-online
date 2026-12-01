@@ -9,6 +9,7 @@ import EventRepeatOutlinedIcon from '@mui/icons-material/EventRepeatOutlined';
 import PersonOffOutlinedIcon from '@mui/icons-material/PersonOffOutlined';
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined';
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
+import { useSearchParams } from 'next/navigation';
 import {
   Alert,
   Box,
@@ -28,7 +29,7 @@ import {
 } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { ListCardsSkeleton } from '@/components/LoadingUI';
 import { FormDialogTitle, SubmitButton, dialogActionsSx, dialogCancelBtnSx, dialogContentSx, dialogPaperProps } from '@/components/DialogUI';
 import { showAppToast } from '@/components/AppToast';
@@ -52,11 +53,22 @@ const dayLabel = (date: string, opts: Intl.DateTimeFormatOptions) =>
   new Date(`${date}T12:00:00+05:00`).toLocaleDateString('en-GB', { ...opts, timeZone: 'Asia/Karachi' });
 
 export default function AppointmentsPage() {
+  // useSearchParams needs a Suspense boundary.
+  return (
+    <Suspense fallback={<ListCardsSkeleton count={6} />}>
+      <AppointmentsPageInner />
+    </Suspense>
+  );
+}
+
+function AppointmentsPageInner() {
   const theme = useTheme();
   const qc = useQueryClient();
   const user = useSession();
   const today = pkDate();
-  const [date, setDate] = useState(today);
+  // Dashboard calendar links here with ?date=YYYY-MM-DD.
+  const linked = useSearchParams().get('date');
+  const [date, setDate] = useState(linked && /^\d{4}-\d{2}-\d{2}$/.test(linked) ? linked : today);
   const [doctorFilter, setDoctorFilter] = useState('ALL');
   const [booking, setBooking] = useState<{ doctorId?: string; date?: string; time?: string } | null>(null);
   const [moving, setMoving] = useState<AppointmentView | null>(null);
