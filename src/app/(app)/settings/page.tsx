@@ -12,6 +12,7 @@ import type { BusinessSettingsView } from '@/lib/client-types';
 import { useBusinessSettings } from '@/features/opd/queries';
 import { useSession } from '@/app/_providers/SessionContext';
 import { BranchesSection } from '@/features/branches/BranchesSection';
+import { PhoneField } from '@/components/PkFields';
 
 const cardSx = { p: 3, borderRadius: '24px', border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' } as const;
 
@@ -126,7 +127,7 @@ function SettingsForm({ initial }: { initial: BusinessSettingsView }) {
         <TextField label="Name" value={f.name} onChange={(e) => set('name', e.target.value)} disabled={!isOwner} />
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '2fr 1fr' } }}>
           <TextField label="Address" value={f.address} onChange={(e) => set('address', e.target.value)} disabled={!isOwner} />
-          <TextField label="Phone" value={f.phone} onChange={(e) => set('phone', e.target.value)} disabled={!isOwner} />
+          <PhoneField kind="phone" label="Phone" value={f.phone} onChange={(v) => set('phone', v)} disabled={!isOwner} />
           <TextField label="Receipt header line" value={f.receiptHeader} onChange={(e) => set('receiptHeader', e.target.value)} disabled={!isOwner} />
           <TextField select label="Slip printer" value={f.printerWidth} onChange={(e) => set('printerWidth', e.target.value)} disabled={!isOwner}>
             <MenuItem value="80mm">Thermal 80 mm</MenuItem>

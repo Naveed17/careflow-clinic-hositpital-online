@@ -29,6 +29,8 @@ import { formatRs } from '@/lib/money';
 import { REGION_LABEL, regionFromCnic } from '@/lib/opd';
 import type { AdmissionView, BoardView } from './types';
 import { TRIAGE_COLOR } from './types';
+import { PhoneField, CnicField } from '@/components/PkFields';
+import { cnicError, mobileError } from '@/lib/pk';
 
 export function useBoard() {
   return useQuery({ queryKey: ['bed-board'], queryFn: () => api<BoardView>('/api/bed-board'), refetchInterval: 30_000 });
@@ -98,7 +100,7 @@ function PayerBlock({
       </ToggleButtonGroup>
       <Collapse in={payer === 'govt_card'}>
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: '1fr 1fr', mt: 1.5 }}>
-          <TextField size="small" label="CNIC" value={cnic} onChange={(e) => { setCnic(e.target.value); const g = regionFromCnic(e.target.value); if (g) setRegion(g); }} />
+          <CnicField size="small" label="CNIC" value={cnic} onChange={(v) => { setCnic(v); const g = regionFromCnic(v); if (g) setRegion(g); }} />
           <TextField size="small" select label="Region" value={region} onChange={(e) => setRegion(e.target.value)}>
             {Object.entries(REGION_LABEL).map(([k, l]) => (
               <MenuItem key={k} value={k}>
@@ -206,7 +208,7 @@ export function AdmitDialog({ initialBedId, onClose, onDone }: { initialBedId?: 
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1.4fr 1fr 1fr' } }}>
             <TextField size="small" label="Attendant name" value={attName} onChange={(e) => setAttName(e.target.value)} />
             <TextField size="small" label="Relation" value={attRel} onChange={(e) => setAttRel(e.target.value)} />
-            <TextField size="small" label="Phone" value={attPhone} onChange={(e) => setAttPhone(e.target.value)} />
+            <PhoneField size="small" label="Phone" value={attPhone} onChange={setAttPhone} />
           </Box>
         </Stack>
       </DialogContent>
@@ -214,7 +216,7 @@ export function AdmitDialog({ initialBedId, onClose, onDone }: { initialBedId?: 
         <Button onClick={onClose} sx={dialogCancelBtnSx}>
           Cancel
         </Button>
-        <SubmitButton loading={save.isPending} disabled={!patient || !doctorId || !bedId} onClick={() => save.mutate()}>
+        <SubmitButton loading={save.isPending} disabled={!patient || !doctorId || !bedId || (payer === 'govt_card' && Boolean(cnicError(cnic))) || Boolean(mobileError(attPhone))} onClick={() => save.mutate()}>
           Admit & print slip
         </SubmitButton>
       </DialogActions>
@@ -278,7 +280,7 @@ export function ErDialog({ initialBedId, onClose, onDone }: { initialBedId?: str
     },
   });
 
-  const ok = (mode === 'existing' ? Boolean(patient) : np.name.trim().length >= 2) && Boolean(bedId);
+  const ok = (mode === 'existing' ? Boolean(patient) : np.name.trim().length >= 2) && Boolean(bedId) && !(payer === 'govt_card' && cnicError(cnic)) && !(mode === 'new' && mobileError(np.phone));
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm" PaperProps={dialogPaperProps}>
       <FormDialogTitle title="Emergency registration" subtitle={`Bay charge runs by the hour${business?.settings.erFee ? `, plus ER fee ${formatRs(business.settings.erFee)}` : ''}.`} />
@@ -320,7 +322,7 @@ export function ErDialog({ initialBedId, onClose, onDone }: { initialBedId?: str
                 ))}
               </TextField>
               <TextField label="Guardian name" value={np.guardianName} onChange={(e) => setNp({ ...np, guardianName: e.target.value })} sx={{ gridColumn: { sm: 'span 2' } }} />
-              <TextField label="Phone" value={np.phone} onChange={(e) => setNp({ ...np, phone: e.target.value })} />
+              <PhoneField label="Phone" value={np.phone} onChange={(v) => setNp({ ...np, phone: v })} />
               <TextField label="Age" type="number" value={np.age} onChange={(e) => setNp({ ...np, age: e.target.value })} />
               <TextField select label="Sex" value={np.gender} onChange={(e) => setNp({ ...np, gender: e.target.value })}>
                 <MenuItem value="">—</MenuItem>

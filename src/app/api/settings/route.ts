@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { zPhoneOrBlank } from '@/lib/pk';
 import { ApiError, parseBody, withApi } from '@/lib/server/api';
 import { writeAudit } from '@/lib/server/audit';
 import { Business } from '@/models/Business';
@@ -12,7 +13,7 @@ const settingsSchema = z
     // Profile & prints
     name: z.string().trim().min(2).max(100),
     address: opt(200),
-    phone: opt(40),
+    phone: zPhoneOrBlank,
     receiptHeader: opt(200),
     receiptFooter: opt(200),
     printerWidth: z.enum(['58mm', '80mm']),

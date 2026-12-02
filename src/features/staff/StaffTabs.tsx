@@ -18,6 +18,7 @@ import { formatRs, PAYMENT_METHOD_LABEL, type PaymentMethod } from '@/lib/money'
 import { pkDate } from '@/lib/tz';
 import { salarySlipHtml } from './printSalarySlip';
 import type { AdvanceView, AttendanceRow, LeaveView, PayrollView, RosterView, StaffView } from './types';
+import { PhoneField, CnicField } from '@/components/PkFields';
 
 const METHODS = ['cash', 'bank', 'easypaisa', 'jazzcash', 'cheque'] as const;
 const STATUS_LABEL: Record<AttendanceStatus, string> = { present: 'Present', late: 'Late', half_day: 'Half day', absent: 'Absent', leave: 'Leave' };
@@ -83,8 +84,8 @@ function StaffDialog({ staff, onClose }: { staff: StaffView | null; onClose: () 
                 </MenuItem>
               ))}
             </TextField>
-            <TextField label="Phone" value={f.phone} onChange={(e) => set('phone', e.target.value)} />
-            <TextField label="CNIC" value={f.cnic} onChange={(e) => set('cnic', e.target.value)} />
+            <PhoneField label="Phone" value={f.phone} onChange={(v) => set('phone', v)} />
+            <CnicField label="CNIC" value={f.cnic} onChange={(v) => set('cnic', v)} />
             <TextField label="Joined on" type="date" value={f.joinDate} onChange={(e) => set('joinDate', e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
             <TextField label="Address" value={f.address} onChange={(e) => set('address', e.target.value)} />
             <TextField label="Device no. (biometric)" value={f.deviceUserId} onChange={(e) => set('deviceUserId', e.target.value.replace(/\D/g, ''))} helperText="Enrolment number on the attendance machine" />

@@ -1,6 +1,7 @@
 import 'server-only';
 import mongoose from 'mongoose';
 import { z } from 'zod';
+import { zMobile } from '@/lib/pk';
 import { ApiError, type ApiContext } from './api';
 import { writeAudit } from './audit';
 import { Department, GOVT_CARD_REGIONS } from '@/models/Department';
@@ -66,7 +67,7 @@ export const doctorSchema = z.object({
   specialization: opt(80),
   qualification: opt(120),
   pmdcNumber: opt(30),
-  phone: opt(20),
+  phone: zMobile,
   room: opt(30),
   consultationFee: z.coerce.number().min(0).max(1_000_000),
   isOwner: z.boolean().default(false),

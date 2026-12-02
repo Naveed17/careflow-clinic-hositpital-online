@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { showAppToast } from '@/components/AppToast';
 import { api, errorMessage } from '@/lib/api-client';
+import { PhoneField } from '@/components/PkFields';
 
 export interface BranchView {
   _id: string;
@@ -58,7 +59,7 @@ export function BranchesSection() {
         <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1.5fr 1fr' }, mb: 2 }}>
           <TextField size="small" label="Name" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           <TextField size="small" label="Address" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
-          <TextField size="small" label="Phone" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+          <PhoneField kind="phone" size="small" label="Phone" value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />
           <Stack direction="row" spacing={1} alignItems="center" sx={{ gridColumn: '1 / -1' }}>
             {f.id && <FormControlLabel control={<Switch checked={f.isActive} onChange={(e) => setF({ ...f, isActive: e.target.checked })} />} label="Open" />}
             <Box sx={{ flex: 1 }} />

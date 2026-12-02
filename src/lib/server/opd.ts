@@ -1,6 +1,7 @@
 import 'server-only';
 import mongoose, { type ClientSession } from 'mongoose';
 import { z } from 'zod';
+import { zCnic } from '@/lib/pk';
 import { ApiError, type ApiContext } from './api';
 import { nextSequence, SEQ } from './sequence';
 import { recordCash } from './ledger';
@@ -54,12 +55,12 @@ export const createTokenSchema = z.object({
     .object({
       type: z.enum(PAYER_TYPES).default('cash'),
       region: z.string().max(40).optional(),
-      cnic: z.string().max(20).optional(),
+      cnic: zCnic,
       /** Phase 5: panel / insurance. */
       payerId: z.string().optional(),
       memberNo: z.string().trim().max(40).optional(),
     })
-    .default({ type: 'cash' }),
+    .default({ type: 'cash', cnic: undefined }),
   referredBy: z.string().trim().max(120).optional(),
   reason: z.string().trim().max(120).optional(),
   notes: z.string().trim().max(500).optional(),

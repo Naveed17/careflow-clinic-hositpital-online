@@ -33,6 +33,8 @@ import { api, errorMessage } from '@/lib/api-client';
 import type { PatientView } from '@/lib/client-types';
 import { ageLabel, patientDisplayName } from '@/lib/opd';
 import { showAppToast } from '@/components/AppToast';
+import { PhoneField, CnicField } from '@/components/PkFields';
+import { cnicError, formatCnic, mobileError } from '@/lib/pk';
 
 interface FormState {
   name: string;
@@ -79,13 +81,6 @@ function toForm(p?: PatientView | null, preset?: Partial<FormState>): FormState 
 
 const BLOOD_GROUPS = ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
-/** "35301-1234567-1" while typing. */
-function formatCnic(v: string): string {
-  const d = v.replace(/\D/g, '').slice(0, 13);
-  if (d.length <= 5) return d;
-  if (d.length <= 12) return `${d.slice(0, 5)}-${d.slice(5)}`;
-  return `${d.slice(0, 5)}-${d.slice(5, 12)}-${d.slice(12)}`;
-}
 
 /**
  * Add / edit patient. While adding, phone/name/guardian are searched and
@@ -111,6 +106,7 @@ export function PatientDialog({
   const [showMore, setShowMore] = useState(Boolean(patient?.address || patient?.medical?.allergies));
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
+  const invalidNumbers = Boolean(mobileError(form.phone) || mobileError(form.whatsapp) || mobileError(form.emergencyPhone) || cnicError(form.cnic));
   // Duplicate check: phone first (whole family), else name.
   const phoneDigits = form.phone.replace(/\D/g, '');
   const dupQuery = useDebounce(phoneDigits.length >= 7 ? phoneDigits : form.name.trim().length >= 3 ? form.name.trim() : '', 350);
@@ -192,14 +188,12 @@ export function PatientDialog({
                 <MenuItem value="months">Months</MenuItem>
                 <MenuItem value="days">Days</MenuItem>
               </TextField>
-              <TextField
+              <PhoneField
                 fullWidth
-                label="Phone"
-                placeholder="03XXXXXXXXX"
+                label="Mobile"
                 value={form.phone}
-                onChange={(e) => set('phone', e.target.value)}
+                onChange={(v) => set('phone', v)}
                 sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}
-                slotProps={{ htmlInput: { inputMode: 'tel' } }}
               />
             </Box>
 
@@ -229,8 +223,8 @@ export function PatientDialog({
             )}
 
             <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
-              <TextField fullWidth label="CNIC (optional)" placeholder="35301-1234567-1" value={formatCnic(form.cnic)} onChange={(e) => set('cnic', e.target.value)} />
-              <TextField fullWidth label="WhatsApp (optional)" value={form.whatsapp} onChange={(e) => set('whatsapp', e.target.value)} />
+              <CnicField fullWidth label="CNIC (optional)" value={form.cnic} onChange={(v) => set('cnic', v)} />
+              <PhoneField fullWidth label="WhatsApp (optional)" value={form.whatsapp} onChange={(v) => set('whatsapp', v)} />
             </Box>
 
             {!showMore ? (
@@ -256,7 +250,7 @@ export function PatientDialog({
                 </Box>
                 <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
                   <TextField fullWidth label="Emergency contact name" value={form.emergencyName} onChange={(e) => set('emergencyName', e.target.value)} />
-                  <TextField fullWidth label="Emergency contact phone" value={form.emergencyPhone} onChange={(e) => set('emergencyPhone', e.target.value)} />
+                  <PhoneField fullWidth label="Emergency contact mobile" value={form.emergencyPhone} onChange={(v) => set('emergencyPhone', v)} />
                 </Box>
                 <TextField fullWidth multiline minRows={2} label="Notes" value={form.notes} onChange={(e) => set('notes', e.target.value)} />
               </>
@@ -267,7 +261,7 @@ export function PatientDialog({
           <Button onClick={onClose} disabled={mutation.isPending} sx={dialogCancelBtnSx}>
             Cancel
           </Button>
-          <SubmitButton type="submit" loading={mutation.isPending} disabled={form.name.trim().length < 2}>
+          <SubmitButton type="submit" loading={mutation.isPending} disabled={form.name.trim().length < 2 || invalidNumbers}>
             {isEditing ? 'Save' : 'Add patient'}
           </SubmitButton>
         </DialogActions>

@@ -44,6 +44,8 @@ import {
   type TokenType,
 } from '@/lib/opd';
 import { useBusinessSettings, useDepartments, useDoctors, useServices } from './queries';
+import { CnicField } from '@/components/PkFields';
+import { cnicError } from '@/lib/pk';
 
 const RECEIVE_METHODS = [
   { value: 'cash', label: 'Cash' },
@@ -150,7 +152,7 @@ export function IssueTokenDialog({
     },
   });
 
-  const canSubmit = Boolean(patient) && (testOnly ? picked.length > 0 : Boolean(doctorId)) && !(feeType === 'custom' && customFee === '' && !testOnly);
+  const canSubmit = Boolean(patient) && (testOnly ? picked.length > 0 : Boolean(doctorId)) && !(feeType === 'custom' && customFee === '' && !testOnly) && !(isGovt && cnicError(cnic, true));
 
   const serviceOptions = useMemo(() => services.filter((s) => !picked.some((p) => p._id === s._id)), [services, picked]);
 
@@ -261,13 +263,14 @@ export function IssueTokenDialog({
               </ToggleButtonGroup>
               <Collapse in={isGovt}>
                 <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, mt: 1.5 }}>
-                  <TextField
+                  <CnicField
                     size="small"
                     label="CNIC"
+                    required
                     value={cnic}
-                    onChange={(e) => {
-                      setCnic(e.target.value);
-                      const guess = regionFromCnic(e.target.value);
+                    onChange={(v) => {
+                      setCnic(v);
+                      const guess = regionFromCnic(v);
                       if (guess) setRegion(guess);
                     }}
                   />

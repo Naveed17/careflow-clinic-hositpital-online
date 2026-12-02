@@ -2,6 +2,7 @@ import 'server-only';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { z } from 'zod';
+import { zMobile } from '@/lib/pk';
 import { ApiError, type ApiContext } from './api';
 import { writeAudit } from './audit';
 import { User } from '@/models/User';
@@ -31,12 +32,7 @@ const permissionsSchema = z
 
 const baseUserSchema = z.object({
   name: z.string().trim().min(2).max(80),
-  phone: z
-    .string()
-    .trim()
-    .max(20)
-    .optional()
-    .transform((v) => v || undefined),
+  phone: zMobile,
   role: z.enum(['owner', 'manager', 'accountant', 'doctor', 'medical_officer', 'nurse', 'receptionist', 'lab_tech', 'radiology_tech', 'pharmacist', 'cashier', 'procedure_coordinator']),
   branchId: oid,
   /** Empty = role defaults. */

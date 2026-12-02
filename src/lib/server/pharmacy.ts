@@ -1,6 +1,7 @@
 import 'server-only';
 import mongoose, { type ClientSession } from 'mongoose';
 import { z } from 'zod';
+import { zPhone } from '@/lib/pk';
 import { ApiError, type ApiContext } from './api';
 import { writeAudit } from './audit';
 import { recordCash } from './ledger';
@@ -166,7 +167,7 @@ export async function deleteProduct(ctx: ApiContext, id: string, reason: string)
 export const supplierSchema = z.object({
   name: z.string().trim().min(2).max(100),
   company: text(100),
-  phone: text(30),
+  phone: zPhone,
   address: text(200),
   notes: text(300),
   isActive: z.boolean().default(true),
@@ -240,7 +241,7 @@ export async function supplierLedger(ctx: ApiContext, id: string) {
 
 export const purchaseSchema = z.object({
   supplierId: oid.optional(),
-  newSupplier: z.object({ name: z.string().trim().min(2).max(100), phone: text(30) }).optional(),
+  newSupplier: z.object({ name: z.string().trim().min(2).max(100), phone: zPhone }).optional(),
   supplierInvoice: text(40),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   lines: z

@@ -45,6 +45,7 @@ import { REGION_LABEL } from '@/lib/opd';
 import { COMMISSION_CATEGORIES, COMMISSION_CATEGORY_LABEL, type CommissionCategory } from '@/lib/commission';
 import { useDepartments, useDoctors, useServices } from '@/features/opd/queries';
 import { useSession } from '@/app/_providers/SessionContext';
+import { PhoneField } from '@/components/PkFields';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const softCard = { borderRadius: '20px', border: '1px solid', borderColor: 'divider', overflow: 'hidden' } as const;
@@ -118,7 +119,7 @@ function DoctorDialog({ doctor, departments, onClose }: { doctor: DoctorView | n
             <TextField label="Qualification" value={form.qualification} onChange={(e) => set('qualification', e.target.value)} placeholder="MBBS, FCPS" />
             <TextField label="PMDC number" value={form.pmdcNumber} onChange={(e) => set('pmdcNumber', e.target.value)} />
             <TextField label="Room (for TV and announcement)" value={form.room} onChange={(e) => set('room', e.target.value)} placeholder="Room 3" />
-            <TextField label="Phone" value={form.phone} onChange={(e) => set('phone', e.target.value)} />
+            <PhoneField label="Mobile" value={form.phone} onChange={(v) => set('phone', v)} />
           </Box>
           <Box>
             <Typography variant="caption" color="text.secondary" fontWeight={700}>

@@ -12,6 +12,7 @@ import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SkipNextOutlinedIcon from '@mui/icons-material/SkipNextOutlined';
 import TvOutlinedIcon from '@mui/icons-material/TvOutlined';
 import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
+import MedicalServicesOutlinedIcon from '@mui/icons-material/MedicalServicesOutlined';
 import {
   Alert,
   Avatar,
@@ -67,6 +68,8 @@ function TokensPageInner() {
   const { data: business } = useBusinessSettings();
   const { data: doctors = [] } = useDoctors();
   const isDoctor = user.role === 'doctor';
+  // Doctor Panel is on (Settings → doctors write prescriptions in Carefellow) and this user may open it.
+  const canConsult = user.modules.includes('doctor_panel');
 
   // /tokens?patient=<id> (from the patient list) opens the issue dialog with that patient.
   const patientParam = params.get('patient');
@@ -313,6 +316,18 @@ function TokensPageInner() {
                             <Tooltip title="Skip">
                               <IconButton size="small" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: token._id, status: 'skipped' })} sx={{ borderRadius: 1 }}>
                                 <SkipNextOutlinedIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                          {canConsult && token.doctor && token.status !== 'cancelled' && (
+                            <Tooltip title={token.status === 'done' ? 'Open prescription (Doctor Panel)' : 'Consult: open in Doctor Panel'}>
+                              <IconButton
+                                size="small"
+                                color="primary"
+                                onClick={() => router.push(`/doctor-panel?token=${token._id}&date=${date}&doctor=${token.doctor!.id}`)}
+                                sx={{ borderRadius: 1, bgcolor: alpha(theme.palette.primary.main, 0.08) }}
+                              >
+                                <MedicalServicesOutlinedIcon fontSize="small" />
                               </IconButton>
                             </Tooltip>
                           )}

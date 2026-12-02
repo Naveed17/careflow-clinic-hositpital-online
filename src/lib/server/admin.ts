@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
+import { zMobile, zPhoneOrBlank } from '@/lib/pk';
 import { ApiError, errorResponse } from './api';
 import { connectDb } from './db';
 import { nextSequence } from './sequence';
@@ -74,7 +75,7 @@ export const createTenantSchema = z.object({
   name: z.string().trim().min(2).max(120),
   slug: z.string().trim().toLowerCase().regex(slugRx, 'slug: small letters, numbers and dashes').max(60),
   type: z.enum(BUSINESS_TYPES),
-  phone: z.string().trim().max(30).optional(),
+  phone: zMobile,
   address: z.string().trim().max(200).optional(),
   ownerName: z.string().trim().min(2).max(80),
   ownerEmail: z.string().trim().toLowerCase().email(),
@@ -144,7 +145,7 @@ function pricingOf(b: BusinessDoc) {
 
 export const updateTenantSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
-  phone: z.string().trim().max(30).optional(),
+  phone: zPhoneOrBlank,
   address: z.string().trim().max(200).optional(),
   isActive: z.boolean().optional(),
   reason: z.string().trim().max(300).optional(),

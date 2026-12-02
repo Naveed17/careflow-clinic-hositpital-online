@@ -36,7 +36,7 @@ import { useColorMode } from '@/theme/colorMode';
 import { logout, useSession } from '@/app/_providers/SessionContext';
 import { ROLE_LABEL } from '@/lib/access';
 import { getNavItems, isActivePath } from './navigation';
-import { BranchSwitcher } from './BranchSwitcher';
+// import { BranchSwitcher } from './BranchSwitcher'; // hidden for now, see right actions
 import { showAppToast } from '@/components/AppToast';
 import { DoctorAvatar } from '@/components/DoctorAvatar';
 import {
@@ -203,7 +203,7 @@ export function Topbar({ onMenuClick }: TopbarProps) {
 
         {/* Right actions */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ml: 'auto' }}>
-          <BranchSwitcher />
+          {/* Branch badge hidden for now (single-branch installs). Restore with: <BranchSwitcher /> */}
           <Tooltip title={isDarkMode ? 'Light mode' : 'Dark mode'}>
             <IconButton onClick={toggleColorMode} size="small">
               {isDarkMode ? <LightModeOutlinedIcon fontSize="small" /> : <DarkModeOutlinedIcon fontSize="small" />}

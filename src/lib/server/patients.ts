@@ -1,6 +1,7 @@
 import 'server-only';
 import mongoose from 'mongoose';
 import { z } from 'zod';
+import { zMobile, zCnic, normalizePkPhone } from '@/lib/pk';
 import { ApiError, type ApiContext } from './api';
 import { nextSequence, SEQ } from './sequence';
 import { writeAudit } from './audit';
@@ -17,10 +18,7 @@ const optionalText = (max: number) =>
 
 /** Pakistani mobile: keep digits, 03XXXXXXXXX. */
 export function normalizePhone(v: string | undefined): string | undefined {
-  if (!v) return undefined;
-  let d = v.replace(/\D/g, '');
-  if (d.startsWith('92') && d.length === 12) d = `0${d.slice(2)}`;
-  return d || undefined;
+  return normalizePkPhone(v) || undefined;
 }
 
 export const patientInputSchema = z.object({
@@ -31,23 +29,21 @@ export const patientInputSchema = z.object({
   age: z.coerce.number().int().min(0).max(150).optional(),
   ageUnit: z.enum(['years', 'months', 'days']).default('years'),
   dob: z.coerce.date().optional(),
-  phone: optionalText(20).transform(normalizePhone),
-  whatsapp: optionalText(20).transform(normalizePhone),
-  cnic: optionalText(15).transform((v) => (v ? v.replace(/\D/g, '') : undefined)),
+  phone: zMobile,
+  whatsapp: zMobile,
+  cnic: zCnic,
   address: optionalText(200),
   city: optionalText(60),
   bloodGroup: optionalText(5),
   allergies: optionalText(300),
   chronicConditions: optionalText(300),
   emergencyName: optionalText(80),
-  emergencyPhone: optionalText(20).transform(normalizePhone),
+  emergencyPhone: zMobile,
   notes: optionalText(500),
 });
 export type PatientInput = z.infer<typeof patientInputSchema>;
 
 function toFields(input: PatientInput) {
-  if (input.cnic && input.cnic.length !== 13) throw new ApiError(400, 'CNIC must have 13 digits.');
-  if (input.phone && !/^0\d{9,10}$/.test(input.phone)) throw new ApiError(400, 'Phone number looks wrong (use 03XXXXXXXXX).');
   return {
     name: input.name,
     guardianRelation: input.guardianRelation,

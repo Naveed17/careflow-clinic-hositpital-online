@@ -1,6 +1,7 @@
 import 'server-only';
 import mongoose from 'mongoose';
 import { z } from 'zod';
+import { zMobile, zCnic } from '@/lib/pk';
 import { ApiError, type ApiContext } from './api';
 import { writeAudit } from './audit';
 import { recordCash } from './ledger';
@@ -28,8 +29,8 @@ const payMethod = z.enum(['cash', 'bank', 'easypaisa', 'jazzcash', 'cheque']);
 export const staffSchema = z.object({
   name: z.string().trim().min(2).max(80),
   designation: opt(60),
-  phone: opt(20),
-  cnic: opt(20),
+  phone: zMobile,
+  cnic: zCnic,
   address: opt(200),
   joinDate: day.optional(),
   salary: z.coerce.number().min(0).max(10_000_000),

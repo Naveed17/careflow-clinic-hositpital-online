@@ -4,7 +4,8 @@ import MedicalServicesOutlinedIcon from '@mui/icons-material/MedicalServicesOutl
 import { Alert, Avatar, Box, Chip, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { ListCardsSkeleton } from '@/components/LoadingUI';
 import { showAppToast } from '@/components/AppToast';
 import { api, errorMessage } from '@/lib/api-client';
@@ -18,15 +19,28 @@ import type { ConsultView } from '@/features/doctor-panel/types';
 
 type QueueToken = TokenView & { hasPrescription: boolean };
 
+// useSearchParams needs a Suspense boundary.
 export default function DoctorPanelPage() {
+  return (
+    <Suspense fallback={<ListCardsSkeleton count={4} />}>
+      <DoctorPanelInner />
+    </Suspense>
+  );
+}
+
+function DoctorPanelInner() {
   const theme = useTheme();
   const qc = useQueryClient();
   const user = useSession();
   const isDoctor = user.role === 'doctor';
   const { data: doctors = [] } = useDoctors();
-  const [pickedDoctor, setPickedDoctor] = useState('');
-  const [date, setDate] = useState(pkDate());
-  const [selected, setSelected] = useState<string | null>(null);
+  // /doctor-panel?token=<id>&date=<day>&doctor=<id> (Consult button on OPD Tokens) opens that patient.
+  const params = useSearchParams();
+  const tokenParam = params.get('token');
+  const [pickedDoctor, setPickedDoctor] = useState(params.get('doctor') ?? '');
+  const [date, setDate] = useState(params.get('date') || pkDate());
+  const [selected, setSelected] = useState<string | null>(tokenParam);
+  const openedFromLink = useRef(false);
   const doctorParam = isDoctor ? '' : pickedDoctor || doctors[0]?._id || '';
 
   const queue = useQuery({
@@ -55,6 +69,14 @@ export default function DoctorPanelPage() {
     setSelected(t._id);
     if ((t.status === 'waiting' || t.status === 'called') && date === pkDate()) start.mutate(t._id);
   };
+
+  // Once the queue loads, mark the linked patient "With Doctor" like a click in the queue would.
+  useEffect(() => {
+    if (!tokenParam || openedFromLink.current || !queue.data) return;
+    openedFromLink.current = true;
+    const t = queue.data.tokens.find((x) => x._id === tokenParam);
+    if (t && (t.status === 'waiting' || t.status === 'called') && date === pkDate()) start.mutate(t._id);
+  }, [tokenParam, queue.data, date, start]);
 
   const tokens = queue.data?.tokens ?? [];
   const waiting = tokens.filter((t) => t.status === 'waiting' || t.status === 'called').length;

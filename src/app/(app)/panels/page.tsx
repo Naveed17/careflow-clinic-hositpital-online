@@ -38,6 +38,7 @@ import { api, errorMessage } from '@/lib/api-client';
 import { formatRs } from '@/lib/money';
 import { CLAIM_STATUS_LABEL, PAYER_KIND_LABEL } from '@/lib/payers';
 import { formatPkDateTime } from '@/lib/tz';
+import { PhoneField } from '@/components/PkFields';
 
 interface ClaimView {
   _id: string;
@@ -420,7 +421,7 @@ function PayerDialog({ payer, onClose }: { payer: PayerView | null; onClose: () 
             </TextField>
             <TextField label="Code" value={f.code} onChange={(e) => set('code', e.target.value)} />
             <TextField label="Contact person" value={f.contactName} onChange={(e) => set('contactName', e.target.value)} />
-            <TextField label="Phone" value={f.phone} onChange={(e) => set('phone', e.target.value)} />
+            <PhoneField kind="phone" label="Phone" value={f.phone} onChange={(v) => set('phone', v)} />
             <TextField label="Credit days" type="number" value={f.creditDays} onChange={(e) => set('creditDays', e.target.value)} />
             <TextField label="Patient co-pay %" type="number" value={f.coPayPercent} onChange={(e) => set('coPayPercent', e.target.value)} />
             <TextField label="Discount % (items not on rate card)" type="number" value={f.discountPercent} onChange={(e) => set('discountPercent', e.target.value)} />

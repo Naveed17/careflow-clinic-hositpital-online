@@ -32,6 +32,7 @@ import { api, errorMessage } from '@/lib/api-client';
 import { formatRs, PAYMENT_METHOD_LABEL, type PaymentMethod } from '@/lib/money';
 import { formatPkDateTime, pkDate } from '@/lib/tz';
 import { purchaseNo, type ProductView, type PurchaseView, type SupplierView } from './types';
+import { PhoneField } from '@/components/PkFields';
 
 const PAY_METHODS = ['cash', 'easypaisa', 'jazzcash', 'bank', 'cheque'] as const;
 
@@ -291,7 +292,7 @@ function SupplierDialog({ supplier, onClose }: { supplier: SupplierView | null; 
           {save.isError && <Alert severity="error">{errorMessage(save.error)}</Alert>}
           <TextField label="Name" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           <TextField label="Company / distributor" value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} />
-          <TextField label="Phone" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+          <PhoneField kind="phone" label="Phone" value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />
           <TextField label="Address" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
         </Stack>
       </DialogContent>

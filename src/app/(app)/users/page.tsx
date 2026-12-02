@@ -55,6 +55,7 @@ import {
 import { formatPkDateTime } from '@/lib/tz';
 import { useSession } from '@/app/_providers/SessionContext';
 import { useDoctors } from '@/features/opd/queries';
+import { PhoneField } from '@/components/PkFields';
 
 interface UserRow {
   _id: string;
@@ -157,7 +158,7 @@ function UserDialog({ user, branches, onClose }: { user: UserRow | null; branche
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
             <TextField label="Full name" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
             <TextField label="Email (login)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={Boolean(user)} helperText={user ? 'Email cannot be changed' : undefined} />
-            <TextField label="Phone (optional)" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            <PhoneField label="Mobile (optional)" value={phone} onChange={setPhone} />
             <TextField
               label={user ? 'New password (leave empty to keep)' : 'Password'}
               type="password"

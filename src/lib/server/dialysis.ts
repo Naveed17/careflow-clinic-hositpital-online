@@ -1,6 +1,7 @@
 import 'server-only';
 import mongoose from 'mongoose';
 import { z } from 'zod';
+import { zCnic } from '@/lib/pk';
 import { ApiError, type ApiContext } from './api';
 import { writeAudit } from './audit';
 import { createToken, createTokenSchema } from './opd';
@@ -48,7 +49,7 @@ export const scheduleSchema = z.object({
   days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
   time: hhmm,
   durationMin: z.coerce.number().int().min(60).max(600).default(240),
-  payer: z.object({ type: z.enum(['cash', 'govt_card']).default('cash'), cnic: text(20) }).default({ type: 'cash', cnic: undefined }),
+  payer: z.object({ type: z.enum(['cash', 'govt_card']).default('cash'), cnic: zCnic }).default({ type: 'cash', cnic: undefined }),
   note: text(200),
 });
 

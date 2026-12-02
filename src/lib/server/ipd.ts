@@ -1,6 +1,7 @@
 import 'server-only';
 import mongoose, { type ClientSession } from 'mongoose';
 import { z } from 'zod';
+import { zMobile, zCnic } from '@/lib/pk';
 import { ApiError, type ApiContext } from './api';
 import { writeAudit } from './audit';
 import { recordCash } from './ledger';
@@ -321,7 +322,7 @@ export function billOf(ctx: Pick<ApiContext, 'business'>, adm: AdmissionDoc, now
 /* ══ Admit (IPD) ═══════════════════════════════════════════ */
 
 const payerSchema = z
-  .object({ type: z.enum(['cash', 'govt_card', 'panel']).default('cash'), cnic: text(20), region: text(30), payerId: text(30), memberNo: text(40) })
+  .object({ type: z.enum(['cash', 'govt_card', 'panel']).default('cash'), cnic: zCnic, region: text(30), payerId: text(30), memberNo: text(40) })
   .default({ type: 'cash', cnic: undefined, region: undefined, payerId: undefined, memberNo: undefined });
 
 /** Payer stored on the admission (phase 5 adds corporate panels / insurance with co-pay). */
@@ -344,7 +345,7 @@ export const admitSchema = z.object({
   advance: advanceSchema,
   complaint: text(500),
   diagnosis: text(300),
-  attendant: z.object({ name: text(80), relation: text(40), phone: text(20) }).optional(),
+  attendant: z.object({ name: text(80), relation: text(40), phone: zMobile }).optional(),
 });
 
 function checkGovt(ctx: ApiContext, payer: z.infer<typeof payerSchema>, patientCnic?: string) {
@@ -410,7 +411,7 @@ export const erSchema = z.object({
       name: z.string().trim().min(2).max(80),
       guardianRelation: z.enum(['S/O', 'D/O', 'W/O', 'B/O']).optional(),
       guardianName: text(80),
-      phone: text(20),
+      phone: zMobile,
       age: z.coerce.number().int().min(0).max(150).optional(),
       gender: z.enum(['male', 'female', 'other']).optional(),
     })

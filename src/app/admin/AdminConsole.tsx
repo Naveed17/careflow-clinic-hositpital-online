@@ -35,6 +35,7 @@ import { api, errorMessage } from '@/lib/api-client';
 import { formatRs, PAYMENT_METHOD_LABEL, type PaymentMethod } from '@/lib/money';
 import { BILLING_DURATIONS, DURATION_LABEL, periodLines, type BillingDuration } from '@/lib/subscription';
 import { formatPkDateTime, pkDate } from '@/lib/tz';
+import { PhoneField } from '@/components/PkFields';
 
 interface Sub {
   plan: 'trial' | 'premium';
@@ -160,7 +161,7 @@ function NewTenantDialog({ onClose }: { onClose: () => void }) {
                 </MenuItem>
               ))}
             </TextField>
-            <TextField label="Phone (WhatsApp)" value={f.phone} onChange={(e) => set('phone', e.target.value)} />
+            <PhoneField label="Mobile (WhatsApp)" value={f.phone} onChange={(v) => set('phone', v)} />
             <TextField label="Address" value={f.address} onChange={(e) => set('address', e.target.value)} sx={{ gridColumn: { sm: '1 / -1' } }} />
             <TextField label="Owner name" value={f.ownerName} onChange={(e) => set('ownerName', e.target.value)} />
             <TextField label="Owner email (login)" value={f.ownerEmail} onChange={(e) => set('ownerEmail', e.target.value)} />

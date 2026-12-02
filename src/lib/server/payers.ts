@@ -1,6 +1,7 @@
 import 'server-only';
 import mongoose, { type ClientSession } from 'mongoose';
 import { z } from 'zod';
+import { zPhone } from '@/lib/pk';
 import { ApiError, type ApiContext } from './api';
 import { writeAudit } from './audit';
 import { recordCash } from './ledger';
@@ -33,7 +34,7 @@ export const payerSchema = z.object({
   kind: z.enum(PAYER_KINDS),
   code: text(20),
   contactName: text(80),
-  phone: text(30),
+  phone: zPhone,
   email: text(80),
   address: text(200),
   coPayPercent: z.coerce.number().min(0).max(100).default(0),
