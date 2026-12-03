@@ -12,6 +12,8 @@ const resultSchema = new Schema(
     key: { type: String, required: true },
     name: { type: String, required: true },
     unit: String,
+    /** Section title row ("PHYSICAL EXAMINATION"), no value. */
+    heading: Boolean,
     value: String,
     range: String, // printed range used at the time
     flag: { type: String, enum: ['', 'H', 'L', 'A'], default: '' },
@@ -72,6 +74,7 @@ export interface LabResult {
   key: string;
   name: string;
   unit?: string;
+  heading?: boolean;
   value?: string;
   range?: string;
   flag: LabFlag;

@@ -12,6 +12,7 @@ import { Token, type TokenDoc } from '@/models/Token';
 import { flagFor, isCritical, rangeFor, rangeText, turnaroundMinutes, type LabParameter } from '@/lib/lab';
 import { guessNarrativeType } from '@/lib/labNarrative';
 import { LAB_TEST_CATALOG } from '@/lib/labCatalog';
+import { FULL_LAB_CATALOG } from '@/lib/labCatalogFull';
 import { padToken } from '@/lib/opd';
 
 export const LAB_SEQ = 'lab';
@@ -140,7 +141,7 @@ export async function getOrder(ctx: ApiContext, id: string) {
     .lean();
   const narrativeType =
     order.reportFormat === 'narrative' || order.category === 'radiology' ? (service?.narrativeType ?? guessNarrativeType(order.testName)) : null;
-  return { order, parameters, specimen: service?.specimen ?? null, narrativeType, previous };
+  return { order, parameters, specimen: service?.specimen ?? null, method: service?.method ?? null, reportNote: service?.reportNote ?? null, narrativeType, previous };
 }
 
 /* ── Results ─────────────────────────────────────────────── */
@@ -168,6 +169,7 @@ export async function saveResult(ctx: ApiContext, id: string, input: z.infer<typ
   const params: LabParameter[] = service?.parameters ?? [];
 
   const results = params.map((p) => {
+    if (p.input === 'heading') return { key: p.key, name: p.name, heading: true, value: '', range: '', flag: '' as const, critical: false };
     const value = (input.values[p.key] ?? '').trim();
     const range = rangeFor(p, plain.patientSnapshot);
     return { key: p.key, name: p.name, unit: p.unit, value, range: rangeText(p, range), flag: flagFor(p, value, range), critical: isCritical(p, value) };
@@ -355,23 +357,62 @@ const DEFAULT_CRITICAL: Record<string, { low?: number; high?: number }> = {
   urea: { high: 150 },
 };
 
-/** CareFlow's starter list of common tests with parameters and ranges. */
-export function commonTests() {
-  return LAB_TEST_CATALOG.map((t) => ({ key: t.key, name: t.name, specimen: t.specimen, parameterCount: t.parameters.length }));
+interface CatalogEntry {
+  key: string;
+  set: 'full' | 'starter';
+  name: string;
+  section: string;
+  specimen: string;
+  method?: string;
+  price: number;
+  tat?: number;
+  outsourced?: boolean;
+  note?: string;
+  stdRange?: boolean;
+  parameters: LabParameter[];
 }
 
-export const importSchema = z.object({
-  tests: z.array(z.object({ key: z.string(), price: z.coerce.number().min(0).max(1_000_000) })).min(1).max(100),
-});
+const pair = (p?: [number | null, number | null]) => (p && (p[0] != null || p[1] != null) ? { low: p[0], high: p[1] } : undefined);
 
-export async function importCommonTests(ctx: ApiContext, input: z.infer<typeof importSchema>) {
-  if (!['owner', 'manager'].includes(ctx.user.role)) throw new ApiError(403, 'Only the owner or manager can change the test list.');
-  let added = 0;
-  let skipped = 0;
-  for (const item of input.tests) {
-    const def = LAB_TEST_CATALOG.find((t) => t.key === item.key);
-    if (!def) continue;
-    const parameters = def.parameters.map((p) => ({
+/** Both lists in one shape: the full Pakistani list first, then CareFlow's short starter list. */
+function catalog(): CatalogEntry[] {
+  const full = FULL_LAB_CATALOG.map(
+    (t): CatalogEntry => ({
+      key: t.key,
+      set: 'full',
+      name: t.name,
+      section: t.section,
+      specimen: t.specimen,
+      method: t.method,
+      price: t.price,
+      tat: t.tat,
+      outsourced: t.outsourced,
+      note: t.note,
+      stdRange: t.stdRange,
+      parameters: t.params.map((p) => ({
+        key: p.key,
+        name: p.name,
+        unit: p.unit || undefined,
+        input: p.input,
+        normalText: p.normal,
+        rangeLabel: p.label,
+        options: p.options,
+        bands: p.bands,
+        ranges: { all: pair(p.all), male: pair(p.male), female: pair(p.female), child: pair(p.child) },
+        critical: DEFAULT_CRITICAL[p.key],
+      })),
+    }),
+  );
+  const starter = LAB_TEST_CATALOG.map(
+    (t): CatalogEntry => ({
+      key: `starter:${t.key}`,
+      set: 'starter',
+      name: t.name,
+      section: 'Starter list',
+      specimen: t.specimen,
+      method: t.method,
+      price: 0,
+      parameters: t.parameters.map((p) => ({
         key: p.id,
         name: p.name,
         unit: p.unit || undefined,
@@ -380,32 +421,70 @@ export async function importCommonTests(ctx: ApiContext, input: z.infer<typeof i
         rangeLabel: p.rangeLabel && p.rangeLow == null && p.rangeHigh == null ? p.rangeLabel : undefined,
         ranges: p.rangeLow != null || p.rangeHigh != null ? { all: { low: p.rangeLow, high: p.rangeHigh } } : {},
         critical: DEFAULT_CRITICAL[p.id],
-      }));
-    const existing = await Service.findOne({ businessId: ctx.businessId, name: def.name });
+      })),
+    }),
+  );
+  return [...full, ...starter];
+}
+
+/** Ready-made tests with parameters and ranges, for one-click import. */
+export function commonTests() {
+  return catalog().map((t) => ({
+    key: t.key,
+    set: t.set,
+    name: t.name,
+    section: t.section,
+    specimen: t.specimen,
+    price: t.price,
+    outsourced: !!t.outsourced,
+    stdRange: !!t.stdRange,
+    parameterCount: t.parameters.filter((p) => p.input !== 'heading').length,
+  }));
+}
+
+export const importSchema = z.object({
+  tests: z.array(z.object({ key: z.string(), price: z.coerce.number().min(0).max(1_000_000) })).min(1).max(300),
+  /** Also replace the parameters / ranges of tests that are already set up (the price is kept). */
+  overwrite: z.boolean().default(false),
+});
+
+const escapeRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export async function importCommonTests(ctx: ApiContext, input: z.infer<typeof importSchema>) {
+  if (!['owner', 'manager'].includes(ctx.user.role)) throw new ApiError(403, 'Only the owner or manager can change the test list.');
+  const all = catalog();
+  let added = 0;
+  let updated = 0;
+  let skipped = 0;
+  for (const item of input.tests) {
+    const def = all.find((t) => t.key === item.key);
+    if (!def) continue;
+    const lab = {
+      parameters: def.parameters,
+      specimen: def.specimen,
+      method: def.method,
+      reportNote: def.note,
+      turnaroundHours: def.tat,
+      inHouse: !def.outsourced,
+      reportFormat: 'numeric' as const,
+    };
+    const existing = await Service.findOne({ businessId: ctx.businessId, name: new RegExp(`^${escapeRx(def.name)}$`, 'i') });
     if (existing) {
-      // Fill a test that exists but has no parameters yet; never overwrite set-up ones.
-      if ((existing.parameters ?? []).length === 0) {
-        existing.set({ parameters, specimen: existing.specimen ?? def.specimen, reportFormat: 'numeric' });
+      // Fill a test that has no parameters yet; replace set-up ones only when asked. Never touch the price.
+      if ((existing.parameters ?? []).length === 0 || input.overwrite) {
+        existing.set(lab);
         await existing.save();
-        added += 1;
+        updated += 1;
       } else {
         skipped += 1;
       }
       continue;
     }
-    await Service.create({
-      businessId: ctx.businessId,
-      name: def.name,
-      category: 'lab',
-      price: Math.round(item.price),
-      reportFormat: 'numeric',
-      specimen: def.specimen,
-      parameters,
-    });
+    await Service.create({ businessId: ctx.businessId, name: def.name, category: 'lab', price: Math.round(item.price), ...lab });
     added += 1;
   }
-  await writeAudit(ctx, { action: 'lab.import_tests', entity: 'Service', entityLabel: `${added} tests imported`, newValue: input.tests });
-  return { added, skipped };
+  await writeAudit(ctx, { action: 'lab.import_tests', entity: 'Service', entityLabel: `${added} added, ${updated} updated`, newValue: input.tests });
+  return { added, updated, skipped };
 }
 
 /**

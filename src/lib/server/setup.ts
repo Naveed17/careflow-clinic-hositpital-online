@@ -122,6 +122,8 @@ export const serviceSchema = z.object({
   // Lab fields are optional: a save that leaves them out keeps what is stored.
   reportFormat: z.enum(['numeric', 'narrative']).optional(),
   specimen: opt(80),
+  method: z.string().trim().max(120).optional(),
+  reportNote: z.string().trim().max(3000).optional(),
   narrativeType: z.enum(['xray', 'echo', 'ecg', 'usg', 'ctg', 'other']).optional(),
   turnaroundHours: z.coerce.number().min(0).max(720).optional(),
   inHouse: z.boolean().optional(),
@@ -131,9 +133,24 @@ export const serviceSchema = z.object({
         key: z.string().trim().min(1).max(40),
         name: z.string().trim().min(1).max(80),
         unit: opt(30),
-        input: z.enum(['number', 'text']).default('number'),
+        input: z.enum(['number', 'text', 'heading']).default('number'),
         normalText: opt(60),
-        rangeLabel: opt(60),
+        rangeLabel: z.string().trim().max(400).optional(),
+        options: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
+        bands: z
+          .array(
+            z.object({
+              label: z.string().trim().max(60).optional(),
+              gender: z.enum(['', 'male', 'female']).default(''),
+              ageFrom: z.number().min(0).nullable().optional(),
+              ageTo: z.number().min(0).nullable().optional(),
+              ageUnit: z.enum(['days', 'months', 'years']).default('years'),
+              low: z.number().nullable().optional(),
+              high: z.number().nullable().optional(),
+            }),
+          )
+          .max(12)
+          .optional(),
         ranges: z
           .object(
             Object.fromEntries(
@@ -147,7 +164,7 @@ export const serviceSchema = z.object({
         critical: z.object({ low: z.number().nullable().optional(), high: z.number().nullable().optional() }).optional(),
       }),
     )
-    .max(60)
+    .max(80)
     .optional(),
   isActive: z.boolean().default(true),
 });
@@ -160,7 +177,7 @@ export async function saveService(ctx: ApiContext, input: z.infer<typeof service
       ? await Service.findOneAndUpdate({ _id: id, businessId: ctx.businessId }, data, { new: true })
       : await Service.create({ businessId: ctx.businessId, ...data });
     if (!doc) throw new ApiError(404, 'Service not found.');
-    await writeAudit(ctx, { action: id ? 'service.update' : 'service.create', entity: 'Service', entityId: String(doc._id), entityLabel: doc.name, newValue: { price: doc.price } });
+    await writeAudit(ctx, { action: id ? 'service.update' : 'service.create', entity: 'Service', entityId: String(doc._id), entityLabel: doc.name, newValue: { price: doc.price, ...(input.parameters ? { parameters: input.parameters } : {}) } });
     return doc;
   } catch (err) {
     return duplicate(err, 'A test/service');

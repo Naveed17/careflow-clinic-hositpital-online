@@ -12,8 +12,7 @@ import { FetchingBar, ListCardsSkeleton } from '@/components/LoadingUI';
 import { SearchField, actionBtnSx } from '@/components/TableUI';
 import { useDebounce } from '@/hooks/useDebounce';
 import { api, errorMessage } from '@/lib/api-client';
-import type { ServiceView } from '@/lib/client-types';
-import type { LabParameter, OrderStatus } from '@/lib/lab';
+import type { OrderStatus } from '@/lib/lab';
 import { ORDER_STATUS_LABEL } from '@/lib/lab';
 import { ageLabel } from '@/lib/opd';
 import { formatRs } from '@/lib/money';
@@ -21,7 +20,7 @@ import { formatPkDateTime } from '@/lib/tz';
 import { useSession } from '@/app/_providers/SessionContext';
 import { useServices } from '@/features/opd/queries';
 import { ResultDialog } from '@/features/lab/ResultDialog';
-import { ImportTestsDialog, ParametersDialog } from '@/features/lab/CatalogDialogs';
+import { ImportTestsDialog, ParametersDialog, type LabServiceSetup } from '@/features/lab/CatalogDialogs';
 import { labNo, type LabOrderView } from '@/features/lab/types';
 
 const STATUS_COLOR: Record<OrderStatus, 'warning' | 'info' | 'success' | 'error'> = {
@@ -31,7 +30,7 @@ const STATUS_COLOR: Record<OrderStatus, 'warning' | 'info' | 'success' | 'error'
   cancelled: 'error',
 };
 
-type ServiceWithLab = ServiceView & { parameters?: LabParameter[]; reportFormat?: string; specimen?: string; turnaroundHours?: number };
+type ServiceWithLab = LabServiceSetup;
 
 export default function LabPage() {
   const theme = useTheme();
@@ -192,7 +191,7 @@ export default function LabPage() {
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
                         {s.category === 'radiology' ? 'Radiology' : 'Lab'} ·{' '}
-                        {(s.reportFormat ?? (s.category === 'radiology' ? 'narrative' : 'numeric')) === 'narrative' ? 'written report' : `${s.parameters?.length ?? 0} parameter(s)`}
+                        {(s.reportFormat ?? (s.category === 'radiology' ? 'narrative' : 'numeric')) === 'narrative' ? 'written report' : `${s.parameters?.filter((p) => p.input !== 'heading').length ?? 0} parameter(s)`}
                         {s.specimen ? ` · ${s.specimen}` : ''}
                         {s.turnaroundHours ? ` · ${s.turnaroundHours} h` : ''}
                       </Typography>
