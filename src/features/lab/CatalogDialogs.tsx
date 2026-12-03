@@ -394,8 +394,8 @@ export function ImportTestsDialog({ onClose }: { onClose: () => void }) {
         )}
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} sx={{ mb: 1.5 }}>
           <TextField select size="small" value={set} onChange={(e) => setSet(e.target.value as 'full' | 'starter')} sx={{ minWidth: 260 }}>
-            <MenuItem value="full">Full lab list (Pakistani ranges & prices)</MenuItem>
-            <MenuItem value="starter">Short starter list</MenuItem>
+            <MenuItem value="full">Full list ({data.filter((t) => t.set === 'full').length} tests, with prices)</MenuItem>
+            <MenuItem value="starter">Short list ({data.filter((t) => t.set === 'starter').length} basic tests, no prices)</MenuItem>
           </TextField>
           <Box sx={{ flex: 1 }}>
             <SearchField value={search} onChange={setSearch} placeholder="Search tests" />
