@@ -3,12 +3,18 @@ import { defineModel } from './_model';
 import type { LabParameter } from '@/lib/lab';
 
 const rangeSchema = new Schema({ low: Number, high: Number }, { _id: false });
+const bandSchema = new Schema(
+  { label: String, gender: { type: String, enum: ['', 'male', 'female'], default: '' }, ageFrom: Number, ageTo: Number, ageUnit: { type: String, enum: ['days', 'months', 'years'], default: 'years' }, low: Number, high: Number },
+  { _id: false },
+);
 const parameterSchema = new Schema(
   {
     key: { type: String, required: true },
     name: { type: String, required: true },
     unit: String,
-    input: { type: String, enum: ['number', 'text'], default: 'number' },
+    input: { type: String, enum: ['number', 'text', 'heading'], default: 'number' },
+    options: { type: [String], default: undefined },
+    bands: { type: [bandSchema], default: undefined },
     normalText: String,
     rangeLabel: String,
     ranges: { all: rangeSchema, male: rangeSchema, female: rangeSchema, child: rangeSchema },
@@ -38,6 +44,10 @@ const serviceSchema = new Schema(
     /** Lab / radiology only (handover 6.4). */
     reportFormat: { type: String, enum: ['numeric', 'narrative'], default: 'numeric' },
     specimen: String,
+    /** Printed under the test name, e.g. "Spectrophotometric". */
+    method: String,
+    /** Fixed text printed under the results (interpretation, notes). */
+    reportNote: String,
     /** Phase 9: narrative template (xray, echo, ecg, usg, ctg). */
     narrativeType: String,
     turnaroundHours: Number,
@@ -60,6 +70,8 @@ export interface ServiceDoc {
   earningDoctorId?: mongoose.Types.ObjectId;
   reportFormat: 'numeric' | 'narrative';
   specimen?: string;
+  method?: string;
+  reportNote?: string;
   narrativeType?: string;
   turnaroundHours?: number;
   inHouse: boolean;

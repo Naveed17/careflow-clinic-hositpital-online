@@ -3,9 +3,11 @@
 import AddOutlinedIcon from '@mui/icons-material/AddOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
+import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
 import VerifiedOutlinedIcon from '@mui/icons-material/VerifiedOutlined';
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Chip,
@@ -37,7 +39,8 @@ import { flagFor, isCritical, ORDER_STATUS_LABEL } from '@/lib/lab';
 import { NARRATIVE_LABEL, NARRATIVE_TEMPLATES, NARRATIVE_TYPES, type NarrativeType } from '@/lib/labNarrative';
 import { ageLabel } from '@/lib/opd';
 import { formatPkDateTime } from '@/lib/tz';
-import { useBusinessSettings } from '@/features/opd/queries';
+import { useBusinessSettings, useServices } from '@/features/opd/queries';
+import { ParametersDialog, type LabServiceSetup } from './CatalogDialogs';
 import { printHtml } from '@/features/opd/printToken';
 import { labReportHtml } from './printLabReport';
 import { labNo, type LabOrderDetail } from './types';
@@ -68,7 +71,14 @@ function ResultForm({ detail, onClose }: { detail: LabOrderDetail; onClose: () =
   const [priority, setPriority] = useState(o.priority);
   const locked = o.status === 'cancelled';
   const anyCritical = !narrative && detail.parameters.some((p) => isCritical(p, values[p.key]));
+  // Owner / manager can fix a range or unit right here (like the old "Update normal ranges" button).
+  const canSetup = user.role === 'owner' || user.role === 'manager';
+  const services = useServices(true);
+  const [editingRanges, setEditingRanges] = useState(false);
+  const setupService = canSetup ? ((services.data ?? []) as LabServiceSetup[]).find((sv) => sv._id === o.serviceId) : undefined;
+  const firstKey = detail.parameters.find((p) => p.input !== 'heading')?.key;
   const prev = detail.previous ?? [];
+  const cols = 5 + prev.length;
 
   const refresh = async () => {
     void qc.invalidateQueries({ queryKey: ['lab-orders'] });
@@ -178,26 +188,47 @@ function ResultForm({ detail, onClose }: { detail: LabOrderDetail; onClose: () =
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {detail.parameters.map((p, i) => {
+                  {detail.parameters.map((p) => {
+                    if (p.input === 'heading') {
+                      return (
+                        <TableRow key={p.key} sx={{ bgcolor: alpha(theme.palette.primary.main, 0.06) }}>
+                          <TableCell colSpan={cols} sx={{ fontWeight: 900, fontSize: 12, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+                            {p.name}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    }
                     const flag = flagFor(p, values[p.key], p.range);
                     const crit = isCritical(p, values[p.key]);
                     return (
                       <TableRow key={p.key} sx={{ bgcolor: crit ? alpha(theme.palette.error.main, 0.16) : flag ? alpha(theme.palette.error.main, 0.06) : undefined }}>
                         <TableCell sx={{ fontWeight: 600 }}>{p.name}</TableCell>
                         <TableCell>
-                          <TextField
-                            size="small"
-                            fullWidth
-                            autoFocus={i === 0}
-                            disabled={locked}
-                            value={values[p.key] ?? ''}
-                            placeholder={p.input === 'text' ? (p.normalText ?? '') : ''}
-                            onChange={(e) => setValues((v) => ({ ...v, [p.key]: e.target.value }))}
-                            slotProps={{ htmlInput: { inputMode: p.input === 'number' ? 'decimal' : 'text' } }}
-                          />
+                          {p.input === 'text' && p.options?.length ? (
+                            <Autocomplete
+                              freeSolo
+                              size="small"
+                              disabled={locked}
+                              options={p.options}
+                              inputValue={values[p.key] ?? ''}
+                              onInputChange={(_, v) => setValues((x) => ({ ...x, [p.key]: v }))}
+                              renderInput={(params) => <TextField {...params} placeholder={p.normalText ?? ''} />}
+                            />
+                          ) : (
+                            <TextField
+                              size="small"
+                              fullWidth
+                              autoFocus={p.key === firstKey}
+                              disabled={locked}
+                              value={values[p.key] ?? ''}
+                              placeholder={p.input === 'text' ? (p.normalText ?? '') : ''}
+                              onChange={(e) => setValues((v) => ({ ...v, [p.key]: e.target.value }))}
+                              slotProps={{ htmlInput: { inputMode: p.input === 'number' ? 'decimal' : 'text' } }}
+                            />
+                          )}
                         </TableCell>
                         <TableCell sx={{ color: 'text.secondary' }}>{p.unit}</TableCell>
-                        <TableCell sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>{p.rangeText}</TableCell>
+                        <TableCell sx={{ color: 'text.secondary', whiteSpace: 'pre-line', fontSize: 12, minWidth: 110 }}>{p.rangeText}</TableCell>
                         {prev.map((pr) => {
                           const r = pr.results.find((x) => x.key === p.key);
                           return (
@@ -220,6 +251,22 @@ function ResultForm({ detail, onClose }: { detail: LabOrderDetail; onClose: () =
                 </TableBody>
               </Table>
             </Box>
+          )}
+          {!narrative && (detail.reportNote || setupService) && (
+            <Stack direction="row" spacing={1} alignItems="flex-start">
+              {detail.reportNote ? (
+                <Typography variant="caption" color="text.secondary" sx={{ flex: 1, whiteSpace: 'pre-line' }}>
+                  Printed under the results: {detail.reportNote}
+                </Typography>
+              ) : (
+                <Box sx={{ flex: 1 }} />
+              )}
+              {setupService && (
+                <Button size="small" startIcon={<TuneOutlinedIcon />} onClick={() => setEditingRanges(true)} sx={{ whiteSpace: 'nowrap' }}>
+                  Change normal ranges & units
+                </Button>
+              )}
+            </Stack>
           )}
           {anyCritical && (
             <TextField
@@ -309,6 +356,7 @@ function ResultForm({ detail, onClose }: { detail: LabOrderDetail; onClose: () =
           </>
         )}
       </DialogActions>
+      {editingRanges && setupService && <ParametersDialog service={setupService} onClose={() => setEditingRanges(false)} />}
     </>
   );
 }

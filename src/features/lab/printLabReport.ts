@@ -21,9 +21,16 @@ export function labReportHtml(detail: LabOrderDetail, business: BusinessSettings
   const p = o.patientSnapshot;
   const prev = detail.previous ?? [];
   const flagText = (f: string, critical?: boolean) => (critical ? 'CRITICAL' : f === 'H' ? 'High' : f === 'L' ? 'Low' : f === 'A' ? 'Abnormal' : '');
-  const rows = o.results
-    .filter((r) => r.value)
+  // Keep a heading only when something under it has a value.
+  const kept = o.results.filter((r, i) => {
+    if (!r.heading) return !!r.value;
+    for (let j = i + 1; j < o.results.length && !o.results[j].heading; j++) if (o.results[j].value) return true;
+    return false;
+  });
+  const cols = 5 + prev.length;
+  const rows = kept
     .map((r) => {
+      if (r.heading) return `<tr class="hd"><td colspan="${cols}">${esc(r.name)}</td></tr>`;
       const trend = prev
         .map((pr) => {
           const x = pr.results.find((y) => y.key === r.key);
@@ -34,7 +41,7 @@ export function labReportHtml(detail: LabOrderDetail, business: BusinessSettings
         <td>${esc(r.name)}</td>
         <td class="v">${esc(r.value)}</td>
         <td>${esc(r.unit)}</td>
-        <td>${esc(r.range)}</td>
+        <td class="rg">${nl2br(r.range)}</td>
         ${trend}
         <td class="f">${esc(flagText(r.flag, r.critical))}</td>
       </tr>`;
@@ -63,6 +70,10 @@ export function labReportHtml(detail: LabOrderDetail, business: BusinessSettings
   tr.abn td { font-weight: 700; }
   tr.crit td { font-weight: 900; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; }
   td.f { font-weight: 700; }
+  td.rg { font-size: 11px; }
+  tr.hd td { font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #000; padding-top: 9px; }
+  .method { text-align: center; font-size: 11px; margin: -4px 0 8px; }
+  .note { font-size: 11px; margin-top: 10px; border-top: 1px solid #ccc; padding-top: 6px; }
   .crit-note { border: 1.5px solid #000; padding: 6px 8px; margin-top: 8px; font-weight: 700; }
   .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px 18px; border: 1px solid #000; padding: 8px 10px; }
   .block h3 { font-size: 13px; margin: 14px 0 4px; text-transform: uppercase; }
@@ -79,6 +90,7 @@ export function labReportHtml(detail: LabOrderDetail, business: BusinessSettings
     </div>
   </div>
   <div class="title">${esc(o.category === 'radiology' ? 'Radiology Report' : 'Laboratory Report')}: ${esc(o.testName)}${o.priority === 'stat' ? '<span class="stat">STAT</span>' : ''}</div>
+  ${detail.method ? `<div class="method">Method: ${esc(detail.method)}</div>` : ''}
   <div class="pt">
     <div><b>Patient</b> ${esc(p.name)}${p.guardian ? ` ${esc(p.guardian)}` : ''}</div>
     <div><b>Lab #</b> ${labNo(o.labNumber)}</div>
@@ -96,6 +108,7 @@ export function labReportHtml(detail: LabOrderDetail, business: BusinessSettings
       ? `<table class="res"><thead><tr><th>Test</th><th>Result</th><th>Unit</th><th>Normal range</th>${prev.map((pr) => `<th>${esc(shortDate(pr.reportedAt))}</th>`).join('')}<th>Flag</th></tr></thead><tbody>${rows}</tbody></table>`
       : ''
   }
+  ${rows && detail.reportNote ? `<div class="note">${nl2br(detail.reportNote)}</div>` : ''}
   ${o.criticalNote ? `<div class="crit-note">Critical value reported to: ${esc(o.criticalNote)}</div>` : ''}
   ${measures.length ? `<div class="block"><h3>Measurements</h3><div class="grid">${measures.map((m) => `<div>${esc(m.label)}: <b>${esc(m.value)}</b> ${esc(m.unit)}</div>`).join('')}</div></div>` : ''}
   ${o.findings ? `<div class="block"><h3>Findings</h3><div>${nl2br(o.findings)}</div></div>` : ''}

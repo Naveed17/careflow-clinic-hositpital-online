@@ -20,7 +20,7 @@ export interface LabOrderView {
   criticalNote?: string;
   verifiedByName?: string;
   verifiedAt?: string;
-  results: { key: string; name: string; unit?: string; value?: string; range?: string; flag: LabFlag; critical?: boolean }[];
+  results: { key: string; name: string; unit?: string; heading?: boolean; value?: string; range?: string; flag: LabFlag; critical?: boolean }[];
   findings?: string;
   impression?: string;
   remarks?: string;
@@ -33,6 +33,9 @@ export interface LabOrderDetail {
   order: LabOrderView;
   parameters: (LabParameter & { range: Range | null; rangeText: string })[];
   specimen: string | null;
+  method?: string | null;
+  /** Fixed text printed under the results. */
+  reportNote?: string | null;
   narrativeType: string | null;
   /** Last 2 earlier reports of the same test for this patient (trend). */
   previous: { _id: string; labNumber: number; reportedAt?: string; results: { key: string; value?: string; flag: string }[] }[];
