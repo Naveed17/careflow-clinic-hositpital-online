@@ -9,6 +9,8 @@ interface GenderRadioGroupProps {
   onChange: (value: string) => void;
   label?: string;
   optional?: boolean;
+  /** Shows the required star. */
+  required?: boolean;
 }
 
 export function GenderRadioGroup({
@@ -16,9 +18,10 @@ export function GenderRadioGroup({
   onChange,
   label = 'Gender',
   optional = false,
+  required = false,
 }: GenderRadioGroupProps): React.JSX.Element {
   return (
-    <FormControl>
+    <FormControl required={required}>
       <FormLabel sx={{ fontSize: 13.5, fontWeight: 600, color: 'text.secondary', mb: 0.5 }}>
         {optional ? `${label} (optional)` : label}
       </FormLabel>

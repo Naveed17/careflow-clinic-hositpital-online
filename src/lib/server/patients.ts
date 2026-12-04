@@ -65,8 +65,11 @@ function toFields(input: PatientInput) {
 }
 
 export async function createPatient(ctx: ApiContext, input: PatientInput) {
-  const requirePhone = ctx.business.settings?.requirePatientPhone !== false;
-  if (requirePhone && !input.phone) throw new ApiError(400, 'Phone number is required.');
+  // Required for every new patient: name (schema), gender, age, mobile and address.
+  if (!input.gender) throw new ApiError(400, 'Gender is required.');
+  if (input.age === undefined) throw new ApiError(400, 'Age is required.');
+  if (!input.phone) throw new ApiError(400, 'Mobile number is required.');
+  if (!input.address) throw new ApiError(400, 'Address is required.');
   const mrNumber = await nextSequence(ctx.businessId, SEQ.mr, { start: ctx.business.settings?.mrNumberStart ?? 1 });
   const patient = await Patient.create({
     businessId: ctx.businessId,
@@ -130,4 +133,21 @@ export async function searchPatients(ctx: ApiContext, q: string, limit = 20): Pr
   }
   if (or.length === 0) return [];
   return Patient.find({ ...base, $or: or }).sort({ updatedAt: -1 }).limit(limit).lean();
+}
+
+/**
+ * Addresses already used by this business's patients, most used first, for the address
+ * picker. Same place typed with different case ("Bhera" / "bhera") shows once.
+ */
+export async function addressSuggestions(ctx: ApiContext, q: string, limit = 20): Promise<string[]> {
+  const match: Record<string, unknown> = { businessId: ctx.businessId, isDeleted: false, address: { $nin: [null, ''] } };
+  const term = q.trim();
+  if (term) match.address = { $regex: escapeRegex(term), $options: 'i' };
+  const rows = await Patient.aggregate<{ _id: string; address: string; count: number }>([
+    { $match: match },
+    { $group: { _id: { $toLower: { $trim: { input: '$address' } } }, address: { $first: { $trim: { input: '$address' } } }, count: { $sum: 1 } } },
+    { $sort: { count: -1, address: 1 } },
+    { $limit: limit },
+  ]);
+  return rows.map((r) => r.address);
 }

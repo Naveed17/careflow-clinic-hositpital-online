@@ -33,7 +33,10 @@ export default function CashShiftsPage() {
   const [note, setNote] = useState('');
   const [approving, setApproving] = useState<ShiftView | null>(null);
   const [approveNote, setApproveNote] = useState('');
-  const refresh = () => void qc.invalidateQueries({ queryKey: ['shifts'] });
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ['shifts'] });
+    void qc.invalidateQueries({ queryKey: ['my-shift'] });
+  };
 
   const open = useMutation({ mutationFn: () => api('/api/cash-shifts', { body: { openingFloat: Number(float || 0) } }), onSuccess: () => { setFloat(''); refresh(); showAppToast({ type: 'success', message: 'Shift opened' }); } });
   const close = useMutation({

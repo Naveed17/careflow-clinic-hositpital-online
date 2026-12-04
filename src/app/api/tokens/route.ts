@@ -1,4 +1,5 @@
-import { parseBody, withApi } from '@/lib/server/api';
+import { ApiError, parseBody, withApi } from '@/lib/server/api';
+import { openShiftOf } from '@/lib/server/shifts';
 import { createToken, createTokenSchema, serializeTokens } from '@/lib/server/opd';
 import { Token } from '@/models/Token';
 import { Doctor } from '@/models/Doctor';
@@ -23,6 +24,8 @@ export const GET = withApi({ module: 'tokens' }, async (req, ctx) => {
 });
 
 export const POST = withApi({ module: 'tokens' }, async (req, ctx) => {
+  // The counter issues tokens only from an open cash shift (whoever issues it owns the money).
+  if (!(await openShiftOf(ctx))) throw new ApiError(400, 'Open your cash shift first (Cash Shifts), then issue the token.');
   const token = await createToken(ctx, await parseBody(req, createTokenSchema));
   const [out] = await serializeTokens(ctx, [token]);
   return out;

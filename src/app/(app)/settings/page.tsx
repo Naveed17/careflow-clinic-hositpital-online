@@ -162,7 +162,7 @@ function SettingsForm({ initial }: { initial: BusinessSettingsView }) {
         <Typography variant="caption" color="text.secondary">
           The first-number settings only apply before the first patient / token is created.
         </Typography>
-        <FormControlLabel control={<Switch checked={f.requirePatientPhone} onChange={(e) => set('requirePatientPhone', e.target.checked)} disabled={!isOwner} />} label="Phone number required for new patients" />
+        {/* Mobile is always required for new patients now (with name, gender, age, address). */}
         <FormControlLabel
           control={<Switch checked={!f.manualPrescription} onChange={(e) => set('manualPrescription', !e.target.checked)} disabled={!isOwner} />}
           label="Doctors write prescriptions in Carefellow (turns on the Doctor Panel). Off = paper nuska."

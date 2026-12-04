@@ -18,7 +18,10 @@ import {
   Typography,
 } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { useSession } from '@/app/_providers/SessionContext';
+import { ListCardsSkeleton } from '@/components/LoadingUI';
 import { useMemo, useState } from 'react';
 import {
   FormDialogTitle,
@@ -29,7 +32,7 @@ import {
   dialogPaperProps,
 } from '@/components/DialogUI';
 import { DoctorAvatar } from '@/components/DoctorAvatar';
-import { PatientPicker } from '@/features/patients/PatientPicker';
+import { PatientFields, patientFormBody, patientFormChanged, patientFormValid, patientToForm, type PatientFormState } from '@/features/patients/PatientFields';
 import { api, errorMessage } from '@/lib/api-client';
 import { PanelPicker, usePayers } from '@/features/panels/PanelPicker';
 import type { PatientView, ServiceView, TokenView } from '@/lib/client-types';
@@ -45,6 +48,7 @@ import {
 } from '@/lib/opd';
 import { useBusinessSettings, useDepartments, useDoctors, useServices } from './queries';
 import { CnicField } from '@/components/PkFields';
+import { showAppToast } from '@/components/AppToast';
 import { cnicError } from '@/lib/pk';
 
 const RECEIVE_METHODS = [
@@ -71,13 +75,29 @@ export function IssueTokenDialog({
 }) {
   const theme = useTheme();
   const qc = useQueryClient();
+  const router = useRouter();
+  const user = useSession();
+  const canOpenShift = user.modules.includes('cash_shifts');
+  const shift = useQuery({ queryKey: ['my-shift'], queryFn: () => api<{ open: boolean; shiftNumber: number | null }>('/api/cash-shifts/mine') });
   const { data: doctors = [] } = useDoctors();
   const { data: departments = [] } = useDepartments();
   const { data: services = [] } = useServices();
   const { data: business } = useBusinessSettings();
   const settings = business?.settings ?? {};
 
+  // Patient: an existing record (picked by name / phone search) or a new one typed in the form.
   const [patient, setPatient] = useState<PatientView | null>(initialPatient ?? null);
+  const [form, setFormState] = useState<PatientFormState>(() => patientToForm(initialPatient));
+  const setForm = (updater: (f: PatientFormState) => PatientFormState) =>
+    setFormState((f) => {
+      const next = updater(f);
+      // The CNIC also decides the govt card region.
+      if (next.cnic !== f.cnic) {
+        const guess = regionFromCnic(next.cnic);
+        if (guess) setRegion(guess);
+      }
+      return next;
+    });
   const [type, setType] = useState<TokenType>(initialType ?? 'regular');
   const [departmentId, setDepartmentId] = useState('');
   const [doctorId, setDoctorId] = useState(initialDoctorId ?? '');
@@ -86,8 +106,7 @@ export function IssueTokenDialog({
   const [discount, setDiscount] = useState('');
   const [picked, setPicked] = useState<ServiceView[]>([]);
   const [payer, setPayer] = useState<'cash' | 'govt_card'>('cash');
-  const [region, setRegion] = useState('');
-  const [cnic, setCnic] = useState('');
+  const [region, setRegion] = useState(regionFromCnic(initialPatient?.cnic) ?? '');
   const [panelId, setPanelId] = useState('');
   const [memberNo, setMemberNo] = useState('');
   const { data: payers = [] } = usePayers();
@@ -113,19 +132,29 @@ export function IssueTokenDialog({
   const receivedNum = received === '' ? total : Math.min(rs(received), total);
   const toKhata = isGovt ? 0 : method === 'credit' ? total : Math.max(0, total - receivedNum);
 
-  const onPatient = (p: PatientView | null) => {
+  const onSelectPatient = (p: PatientView | null) => {
     setPatient(p);
-    if (p?.cnic) {
-      setCnic(p.cnic);
-      setRegion(regionFromCnic(p.cnic) ?? '');
-    }
+    setFormState(patientToForm(p));
+    setRegion(regionFromCnic(p?.cnic) ?? '');
   };
 
   const mutation = useMutation({
-    mutationFn: () =>
-      api<TokenView>('/api/tokens', {
+    mutationFn: async () => {
+      // 1. Save the patient: register a new one, or update the record if the counter changed it.
+      let p = patient;
+      if (!p) {
+        p = await api<PatientView>('/api/patients', { body: patientFormBody(form) });
+        showAppToast({ type: 'success', message: `Patient added · MR ${p.mrNumber}` });
+      } else if (patientFormChanged(form, p)) {
+        p = await api<PatientView>(`/api/patients/${p._id}`, { method: 'PATCH', body: patientFormBody(form) });
+      }
+      // Keep it, so a retry after a token error does not register the patient twice.
+      setPatient(p);
+      setFormState(patientToForm(p));
+      // 2. Issue the token.
+      return api<TokenView>('/api/tokens', {
         body: {
-          patientId: patient?._id,
+          patientId: p._id,
           type,
           departmentId: departmentId || doctor?.departmentId || undefined,
           doctorId: testOnly ? undefined : doctorId || undefined,
@@ -136,7 +165,7 @@ export function IssueTokenDialog({
           payer: panel
             ? { type: 'panel', payerId: panel._id, memberNo: memberNo || undefined }
             : isGovt
-              ? { type: 'govt_card', region: region || undefined, cnic: cnic.replace(/\D/g, '') || undefined }
+              ? { type: 'govt_card', region: region || undefined, cnic: form.cnic.replace(/\D/g, '') || undefined }
               : { type: 'cash' },
           referredBy: referredBy || undefined,
           reason: reason || undefined,
@@ -144,7 +173,8 @@ export function IssueTokenDialog({
           // Panel: the server works out the co-pay from the rate card; take it in full by the chosen method.
           payment: isGovt ? undefined : panel ? { method } : { method, amount: method === 'credit' ? undefined : receivedNum },
         },
-      }),
+      });
+    },
     onSuccess: (token) => {
       void qc.invalidateQueries({ queryKey: ['tokens'] });
       void qc.invalidateQueries({ queryKey: ['patients'] });
@@ -152,18 +182,58 @@ export function IssueTokenDialog({
     },
   });
 
-  const canSubmit = Boolean(patient) && (testOnly ? picked.length > 0 : Boolean(doctorId)) && !(feeType === 'custom' && customFee === '' && !testOnly) && !(isGovt && cnicError(cnic, true));
+  const canSubmit = patientFormValid(form) && (testOnly ? picked.length > 0 : Boolean(doctorId)) && !(feeType === 'custom' && customFee === '' && !testOnly) && !(isGovt && cnicError(form.cnic, true));
 
   const serviceOptions = useMemo(() => services.filter((s) => !picked.some((p) => p._id === s._id)), [services, picked]);
 
-  return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="sm" PaperProps={dialogPaperProps}>
-      <FormDialogTitle title={title ?? 'Issue Token'} subtitle="Patient → department → doctor → fee → token printed." />
-      <DialogContent sx={dialogContentSx}>
-        <Stack spacing={2} sx={{ pt: 0.5 }}>
-          {mutation.isError && <Alert severity="error">{errorMessage(mutation.error)}</Alert>}
+  // A token is issued only from the issuer's open cash shift: check before showing the form.
+  if (shift.isLoading || !shift.data?.open) {
+    return (
+      <Dialog open onClose={onClose} fullWidth maxWidth="sm" PaperProps={dialogPaperProps}>
+        <FormDialogTitle title={title ?? 'Issue Token'} subtitle="Checking your cash shift…" />
+        <DialogContent sx={dialogContentSx}>
+          {shift.isLoading ? (
+            <ListCardsSkeleton count={2} />
+          ) : shift.isError ? (
+            <Alert severity="error">{errorMessage(shift.error)}</Alert>
+          ) : (
+            <Alert severity="warning">
+              <Typography fontWeight={700}>Your cash shift is not open.</Typography>
+              <Typography variant="body2">
+                Tokens can only be issued from an open cash shift. {canOpenShift ? 'Open your shift with the opening float, then issue the token.' : 'Ask the owner to give you the Cash Shifts screen.'}
+              </Typography>
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions sx={dialogActionsSx}>
+          <Button onClick={onClose} sx={dialogCancelBtnSx}>
+            Close
+          </Button>
+          {!shift.isLoading && !shift.isError && canOpenShift && (
+            <SubmitButton onClick={() => router.push('/cash-shifts')}>Open cash shift</SubmitButton>
+          )}
+        </DialogActions>
+      </Dialog>
+    );
+  }
 
-          <PatientPicker value={patient} onChange={onPatient} autoFocus={!initialPatient} />
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="lg" PaperProps={dialogPaperProps}>
+      <FormDialogTitle title={title ?? 'Issue Token'} subtitle="Search or register the patient → department → doctor → fee → token printed." />
+      <DialogContent sx={dialogContentSx}>
+        {mutation.isError && <Alert severity="error" sx={{ mb: 2 }}>{errorMessage(mutation.error)}</Alert>}
+        <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)' }, alignItems: 'start', pt: 0.5 }}>
+          {/* Left: patient (search by name / phone, or register new) */}
+          <Box sx={{ p: 2, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}>
+            <Typography fontWeight={800} sx={{ mb: 1.5 }}>
+              Patient
+            </Typography>
+            <PatientFields key={patient?._id ?? 'new'} form={form} setForm={setForm} selected={patient} onSelect={onSelectPatient} autoFocus={!initialPatient} compact />
+          </Box>
+
+          {/* Right: visit, fee and payment */}
+          <Stack spacing={2}>
+          <Typography fontWeight={800}>Visit</Typography>
 
           <Stack direction="row" flexWrap="wrap" gap={0.75}>
             {(Object.keys(TOKEN_TYPE_LABEL) as TokenType[]).map((t) => (
@@ -216,7 +286,7 @@ export function IssueTokenDialog({
                     </Box>
                   );
                 }}
-                renderInput={(params) => <TextField {...params} label="Doctor" />}
+                renderInput={(params) => <TextField {...params} required label="Doctor" />}
               />
             )}
           </Box>
@@ -231,7 +301,7 @@ export function IssueTokenDialog({
                 ))}
               </ToggleButtonGroup>
               {feeType === 'custom' ? (
-                <TextField size="small" label="Fee (Rs)" type="number" value={customFee} onChange={(e) => setCustomFee(e.target.value)} />
+                <TextField size="small" required label="Fee (Rs)" type="number" value={customFee} onChange={(e) => setCustomFee(e.target.value)} />
               ) : (
                 <Typography fontWeight={700}>Fee: {formatRs(consult)}</Typography>
               )}
@@ -248,7 +318,7 @@ export function IssueTokenDialog({
             onChange={(_, v) => setPicked(v)}
             getOptionLabel={(s) => `${s.name} · ${formatRs(s.price)}`}
             isOptionEqualToValue={(a, b) => a._id === b._id}
-            renderInput={(params) => <TextField {...params} label={testOnly ? 'Tests / services' : 'Tests / services (optional)'} />}
+            renderInput={(params) => <TextField {...params} required={testOnly} label={testOnly ? 'Tests / services' : 'Tests / services (optional)'} />}
           />
 
           {govtAllowed && (
@@ -263,17 +333,7 @@ export function IssueTokenDialog({
               </ToggleButtonGroup>
               <Collapse in={isGovt}>
                 <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, mt: 1.5 }}>
-                  <CnicField
-                    size="small"
-                    label="CNIC"
-                    required
-                    value={cnic}
-                    onChange={(v) => {
-                      setCnic(v);
-                      const guess = regionFromCnic(v);
-                      if (guess) setRegion(guess);
-                    }}
-                  />
+                  <CnicField size="small" label="Patient CNIC" required value={form.cnic} onChange={(v) => setForm((f) => ({ ...f, cnic: v }))} />
                   <TextField size="small" select label="Region" value={region} onChange={(e) => setRegion(e.target.value)}>
                     {Object.entries(REGION_LABEL).map(([k, l]) => (
                       <MenuItem key={k} value={k}>
@@ -346,7 +406,8 @@ export function IssueTokenDialog({
               )
             )}
           </Box>
-        </Stack>
+          </Stack>
+        </Box>
       </DialogContent>
       <DialogActions sx={dialogActionsSx}>
         <Button onClick={onClose} disabled={mutation.isPending} sx={dialogCancelBtnSx}>
