@@ -6,6 +6,7 @@ import { Business } from '@/models/Business';
 import { MODULES } from '@/lib/access';
 
 const opt = (max: number) => z.string().trim().max(max).optional();
+const HEX = /^#[0-9a-fA-F]{6}$/;
 
 /** Settings the owner edits (handover 6.17). More groups join as their modules are built. */
 const settingsSchema = z
@@ -17,6 +18,10 @@ const settingsSchema = z
     receiptHeader: opt(200),
     receiptFooter: opt(200),
     printerWidth: z.enum(['58mm', '80mm']),
+    printPrimaryColor: z.string().regex(HEX, 'pick a colour'),
+    printSecondaryColor: z.string().regex(HEX, 'pick a colour'),
+    /** Logo as an image data URL (resized in the browser); "" removes it. */
+    logo: z.union([z.literal(''), z.string().max(700_000, 'logo image is too large').regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'logo must be a PNG, JPG or WebP image')]),
     consentText: opt(500),
     // Patients & OPD
     requirePatientPhone: z.boolean(),
@@ -59,7 +64,7 @@ const settingsSchema = z
   .partial();
 
 const SETTING_KEYS = [
-  'receiptHeader', 'receiptFooter', 'printerWidth', 'consentText', 'requirePatientPhone', 'mrNumberStart',
+  'receiptHeader', 'receiptFooter', 'printerWidth', 'printPrimaryColor', 'printSecondaryColor', 'consentText', 'requirePatientPhone', 'mrNumberStart',
   'treatmentNumberStart', 'tokenNumbering', 'simplifiedBilling', 'manualPrescription', 'requireCashShift', 'govtCardOpd',
   'govtCardSchemeName', 'disabledModules', 'govtCardIpd', 'roomChargeRule', 'erFee',
   'bedAfterDischarge', 'gatePass', 'requireFullPaymentAtDischarge', 'maxIpdVisitsPerDoctorPerDay',
@@ -85,6 +90,7 @@ export const PATCH = withApi({ roles: ['owner'] }, async (req, ctx) => {
   if (input.name !== undefined) set.name = input.name;
   if (input.address !== undefined) set.address = input.address;
   if (input.phone !== undefined) set.phone = input.phone;
+  if (input.logo !== undefined) set.logo = input.logo || null;
   for (const key of SETTING_KEYS) {
     if (input[key] !== undefined) set[`settings.${key}`] = input[key];
   }
@@ -96,8 +102,8 @@ export const PATCH = withApi({ roles: ['owner'] }, async (req, ctx) => {
     entity: 'Business',
     entityId: String(ctx.businessId),
     entityLabel: after?.name,
-    oldValue: Object.fromEntries(Object.keys(set).map((k) => [k, k.startsWith('settings.') ? (before?.settings as Record<string, unknown> | undefined)?.[k.slice(9)] : (before as Record<string, unknown> | null)?.[k]])),
-    newValue: set,
+    oldValue: Object.fromEntries(Object.keys(set).map((k) => [k, k === 'logo' ? (before?.logo ? '[previous logo]' : null) : k.startsWith('settings.') ? (before?.settings as Record<string, unknown> | undefined)?.[k.slice(9)] : (before as Record<string, unknown> | null)?.[k]])),
+    newValue: 'logo' in set ? { ...set, logo: set.logo ? '[new logo uploaded]' : '[logo removed]' } : set,
   });
   return { ok: true };
 });

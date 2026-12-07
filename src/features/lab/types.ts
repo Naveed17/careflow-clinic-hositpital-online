@@ -38,6 +38,11 @@ export interface LabOrderDetail {
   reportNote?: string | null;
   narrativeType: string | null;
   /** Last 2 earlier reports of the same test for this patient (trend). */
+  /** Printed-report header extras. */
+  department?: string | null;
+  patientPhone?: string | null;
+  patientCnic?: string | null;
+  consultant?: string | null;
   previous: { _id: string; labNumber: number; reportedAt?: string; results: { key: string; value?: string; flag: string }[] }[];
 }
 

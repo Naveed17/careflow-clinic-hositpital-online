@@ -29,7 +29,7 @@ export function payoutSlipHtml(p: PayoutView, lines: EarningView[], business: Bu
   th { font-size: 10px; text-transform: uppercase; } .r { text-align: right; white-space: nowrap; } .sm { font-size: 9px; color: #333; }
   .tot td { font-weight: 700; font-size: 13px; border-bottom: 2px solid #000; }
 </style></head><body>
-  <div style="text-align:center"><h1>${esc(business.name)}</h1><div class="sm">${esc(business.address)} ${esc(business.phone)}</div><div class="t">DOCTOR PAYOUT · ${esc(p.voucher)}</div></div>
+  <div style="text-align:center">${business.logo ? `<img src="${esc(business.logo)}" alt="" style="max-height:14mm;max-width:70%;filter:grayscale(1) contrast(1.4);margin-bottom:1mm"><br>` : ''}<h1>${esc(business.name)}</h1><div class="sm">${esc(business.address)} ${esc(business.phone)}</div><div class="t">DOCTOR PAYOUT · ${esc(p.voucher)}</div></div>
   <br>
   <table>
     <tr><td>Doctor</td><td><b>${esc(p.doctorName)}</b></td><td>Date</td><td>${esc(formatPkDateTime(p.createdAt))}</td></tr>

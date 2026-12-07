@@ -15,6 +15,9 @@ const settingsSchema = new Schema(
     receiptFooter: String,
     prescriptionHeader: String,
     printerWidth: { type: String, enum: ['58mm', '80mm'], default: '80mm' },
+    /** Colours on A4 prints (lab report, discharge, bills): headings, bands, table heads. */
+    printPrimaryColor: { type: String, default: '#1d7480' },
+    printSecondaryColor: { type: String, default: '#12364a' },
     whatsappNumber: String,
     showCashierOnReceipt: { type: Boolean, default: true },
     showCustomerOnReceipt: { type: Boolean, default: true },

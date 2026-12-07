@@ -9,6 +9,9 @@ import { DiagnosticOrder, type DiagnosticOrderDoc } from '@/models/DiagnosticOrd
 import { Service } from '@/models/Service';
 import { Patient } from '@/models/Patient';
 import { Token, type TokenDoc } from '@/models/Token';
+import { Admission } from '@/models/Admission';
+import { Doctor } from '@/models/Doctor';
+import { Department } from '@/models/Department';
 import { flagFor, isCritical, rangeFor, rangeText, turnaroundMinutes, type LabParameter } from '@/lib/lab';
 import { guessNarrativeType } from '@/lib/labNarrative';
 import { LAB_TEST_CATALOG } from '@/lib/labCatalog';
@@ -141,7 +144,31 @@ export async function getOrder(ctx: ApiContext, id: string) {
     .lean();
   const narrativeType =
     order.reportFormat === 'narrative' || order.category === 'radiology' ? (service?.narrativeType ?? guessNarrativeType(order.testName)) : null;
-  return { order, parameters, specimen: service?.specimen ?? null, method: service?.method ?? null, reportNote: service?.reportNote ?? null, narrativeType, previous };
+  const extra = await reportExtras(ctx, order, service?.departmentId);
+  return { order, parameters, specimen: service?.specimen ?? null, method: service?.method ?? null, reportNote: service?.reportNote ?? null, narrativeType, previous, ...extra };
+}
+
+/** Header details for the printed report: department, patient contact / CNIC and the consultant. */
+async function reportExtras(ctx: ApiContext, order: DiagnosticOrderDoc, departmentId?: mongoose.Types.ObjectId) {
+  const src = order.source as { kind: 'token' | 'admission'; id: mongoose.Types.ObjectId };
+  const [patient, dept, from] = await Promise.all([
+    Patient.findOne({ _id: order.patientId, businessId: ctx.businessId }).select('phone cnic').lean(),
+    departmentId ? Department.findById(departmentId).select('name').lean() : null,
+    src?.id
+      ? src.kind === 'admission'
+        ? Admission.findById(src.id).select('doctorId').lean()
+        : Token.findById(src.id).select('doctorId').lean()
+      : null,
+  ]);
+  const doctorId = (from as { doctorId?: mongoose.Types.ObjectId } | null)?.doctorId;
+  const doctor = doctorId ? await Doctor.findById(doctorId).select('name').lean() : null;
+  const section = catalog().find((t) => t.name.toLowerCase() === order.testName.toLowerCase())?.section;
+  return {
+    department: (dept as { name?: string } | null)?.name ?? (section && section !== 'Starter list' ? section : null),
+    patientPhone: patient?.phone ?? null,
+    patientCnic: patient?.cnic ?? null,
+    consultant: doctor?.name ?? null,
+  };
 }
 
 /* ── Results ─────────────────────────────────────────────── */

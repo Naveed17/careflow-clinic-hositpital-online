@@ -24,7 +24,7 @@ export function salarySlipHtml(p: PayrollView, business: BusinessSettingsView): 
   .r { text-align: right; } .b td { font-weight: 700; font-size: 14px; border-bottom: 2px solid #000; } .sm { font-size: 10px; color: #333; }
   h3 { font-size: 12px; margin: 4mm 0 1mm; text-transform: uppercase; }
 </style></head><body>
-  <div style="text-align:center"><h1>${esc(business.name)}</h1><div class="sm">${esc(business.address)} ${esc(business.phone)}</div><div class="t">SALARY SLIP · ${esc(monthName.toUpperCase())}</div></div>
+  <div style="text-align:center">${business.logo ? `<img src="${esc(business.logo)}" alt="" style="max-height:14mm;max-width:70%;filter:grayscale(1) contrast(1.4);margin-bottom:1mm"><br>` : ''}<h1>${esc(business.name)}</h1><div class="sm">${esc(business.address)} ${esc(business.phone)}</div><div class="t">SALARY SLIP · ${esc(monthName.toUpperCase())}</div></div>
   <h3>Employee</h3>
   <table>${row('Name', p.staffName ?? '')}${row('Designation', p.designation ?? '—')}${row('Days in month', String(p.daysInMonth))}
   ${row('Present', String(p.present))}${row('Absent / half days', `${p.absent} / ${p.halfDays}`)}${row('Leave (paid / unpaid)', `${p.leaveDays - p.unpaidLeaveDays} / ${p.unpaidLeaveDays}`)}${p.lateCount ? row('Late days', `${p.lateCount}${p.lateDays ? ` (cost ${p.lateDays} day)` : ''}`) : ''}</table>

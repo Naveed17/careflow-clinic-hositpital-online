@@ -13,6 +13,9 @@ import { useBusinessSettings } from '@/features/opd/queries';
 import { useSession } from '@/app/_providers/SessionContext';
 import { BranchesSection } from '@/features/branches/BranchesSection';
 import { PhoneField } from '@/components/PkFields';
+import { BrandingSection } from '@/features/settings/BrandingSection';
+import { DEFAULT_PRIMARY, DEFAULT_SECONDARY } from '@/lib/printBrand';
+import { useRouter } from 'next/navigation';
 
 const cardSx = { p: 3, borderRadius: '24px', border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' } as const;
 
@@ -46,6 +49,8 @@ function SettingsForm({ initial }: { initial: BusinessSettingsView }) {
     receiptHeader: s.receiptHeader ?? '',
     receiptFooter: s.receiptFooter ?? '',
     printerWidth: s.printerWidth ?? '80mm',
+    printPrimaryColor: s.printPrimaryColor ?? DEFAULT_PRIMARY,
+    printSecondaryColor: s.printSecondaryColor ?? DEFAULT_SECONDARY,
     consentText: s.consentText ?? '',
     requirePatientPhone: s.requirePatientPhone !== false,
     manualPrescription: s.manualPrescription !== false,
@@ -75,6 +80,10 @@ function SettingsForm({ initial }: { initial: BusinessSettingsView }) {
   });
   const [signers, setSigners] = useState<{ name: string; title: string }[]>(() => [0, 1, 2].map((i) => ({ name: s.labSignatories?.[i]?.name ?? '', title: s.labSignatories?.[i]?.title ?? '' })));
   const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
+  const router = useRouter();
+  // The logo is a big data URL: send it only when it was changed.
+  const [logo, setLogo] = useState<string | null>(initial.logo);
+  const [logoChanged, setLogoChanged] = useState(false);
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -94,12 +103,16 @@ function SettingsForm({ initial }: { initial: BusinessSettingsView }) {
             latesPerDayCut: Number(f.latesPerDayCut || 0),
             labSignatories: signers.filter((x) => x.name.trim().length >= 2),
             maxIpdVisitsPerDoctorPerDay: Number(maxIpdVisits || 0),
+            logo: logoChanged ? (logo ?? '') : undefined,
             ...(initial.type === 'hospital' ? {} : { govtCardIpd: undefined, roomChargeRule: undefined, erFee: undefined, bedAfterDischarge: undefined, gatePass: undefined, requireFullPaymentAtDischarge: undefined, maxIpdVisitsPerDoctorPerDay: undefined }),
           };
         })(),
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['settings'] });
+      setLogoChanged(false);
+      // Sidebar and TV screen read the logo from the session.
+      router.refresh();
       showAppToast({ type: 'success', message: 'Settings saved' });
     },
   });
@@ -147,6 +160,22 @@ function SettingsForm({ initial }: { initial: BusinessSettingsView }) {
         />
         <FormControlLabel control={<Switch checked={f.enableTestSlip} onChange={(e) => set('enableTestSlip', e.target.checked)} disabled={!isOwner} />} label="Print a test slip for the lab when a token has tests" />
         <FormControlLabel control={<Switch checked={f.enableMedicineReceipt} onChange={(e) => set('enableMedicineReceipt', e.target.checked)} disabled={!isOwner} />} label="Print a medicine receipt when a token has a pharmacy amount" />
+      </Section>
+
+      <Section title="Logo & print colours" subtitle="Shown on receipts, lab reports, discharge papers, bills and other prints. Press Save at the bottom to keep changes.">
+        <BrandingSection
+          logo={logo}
+          onLogo={(v) => {
+            setLogo(v);
+            setLogoChanged(true);
+          }}
+          primary={f.printPrimaryColor}
+          secondary={f.printSecondaryColor}
+          onPrimary={(v) => set('printPrimaryColor', v)}
+          onSecondary={(v) => set('printSecondaryColor', v)}
+          hospitalName={f.name}
+          disabled={!isOwner}
+        />
       </Section>
 
       <Section title="Patients & OPD tokens">

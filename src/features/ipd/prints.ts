@@ -5,6 +5,7 @@ import { formatRs, PAYMENT_METHOD_LABEL, type PaymentMethod } from '@/lib/money'
 import { formatPkDateTime } from '@/lib/tz';
 import { DISCHARGE_TYPE_LABEL, type DischargeType } from '@/lib/ipd';
 import type { AdmissionDetailView } from './types';
+import { printBrand } from '@/lib/printBrand';
 
 export function esc(s: unknown): string {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -23,8 +24,9 @@ function thermal(business: BusinessSettingsView, title: string, body: string): s
   .big { font-size: 26px; font-weight: 900; } .rule { border-top: 1px dashed #000; margin: 2mm 0; }
   table { width: 100%; border-collapse: collapse; } td { padding: 0.4mm 0; vertical-align: top; }
   .r { text-align: right; white-space: nowrap; padding-left: 2mm; } .b td { font-weight: 700; } .sm { font-size: 9px; }
+  .logo { max-height: 14mm; max-width: 70%; filter: grayscale(1) contrast(1.4); margin-bottom: 1mm; }
   </style></head><body>
-  <div class="c"><h1>${esc(business.name)}</h1>${business.address ? `<div class="sm">${esc(business.address)}</div>` : ''}${business.phone ? `<div class="sm">Tel: ${esc(business.phone)}</div>` : ''}</div>
+  <div class="c">${business.logo ? `<img class="logo" src="${esc(business.logo)}" alt=""><br>` : ''}<h1>${esc(business.name)}</h1>${business.address ? `<div class="sm">${esc(business.address)}</div>` : ''}${business.phone ? `<div class="sm">Tel: ${esc(business.phone)}</div>` : ''}</div>
   <div class="rule"></div>${body}
   <div class="rule"></div><div class="c sm">Powered by Carefellow</div></body></html>`;
 }
@@ -89,19 +91,20 @@ export function gatePassHtml(d: AdmissionDetailView, business: BusinessSettingsV
 }
 
 export function a4(business: BusinessSettingsView, title: string, body: string): string {
+  const c = printBrand(business);
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
   @page { size: A4; margin: 14mm 14mm 16mm; }
-  * { box-sizing: border-box; -webkit-print-color-adjust: economy; print-color-adjust: economy; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   html, body { background: #fff; color: #000; margin: 0; font: 12px/1.45 Arial, sans-serif; }
-  .head { display: flex; gap: 12px; align-items: center; border-bottom: 2px solid #000; padding-bottom: 8px; }
-  .head img { height: 56px; } .head h1 { margin: 0; font-size: 20px; } .sub { font-size: 11px; }
-  .title { text-align: center; font-weight: 700; font-size: 15px; letter-spacing: 1px; margin: 10px 0 8px; text-transform: uppercase; }
-  .pt { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 24px; border: 1px solid #000; padding: 8px 10px; margin-bottom: 12px; }
+  .head { display: flex; gap: 12px; align-items: center; border-bottom: 3px solid ${c.primary}; padding-bottom: 8px; }
+  .head img { height: 56px; } .head h1 { margin: 0; font-size: 20px; color: ${c.secondary}; } .sub { font-size: 11px; }
+  .title { text-align: center; font-weight: 700; font-size: 15px; letter-spacing: 1px; margin: 10px 0 8px; text-transform: uppercase; color: ${c.primary}; }
+  .pt { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 24px; border: 1px solid ${c.primarySoft}; background: ${c.primaryLight}; border-radius: 6px; padding: 8px 10px; margin-bottom: 12px; }
   .pt b { display: inline-block; min-width: 100px; }
-  table.t { width: 100%; border-collapse: collapse; } table.t th { text-align: left; border-bottom: 1.5px solid #000; padding: 5px 6px; font-size: 11px; text-transform: uppercase; }
+  table.t { width: 100%; border-collapse: collapse; } table.t th { text-align: left; border-bottom: 2px solid ${c.primary}; color: ${c.secondary}; padding: 5px 6px; font-size: 11px; text-transform: uppercase; }
   table.t td { border-bottom: 1px solid #ccc; padding: 4px 6px; } td.r, th.r { text-align: right; white-space: nowrap; }
   .tot td { font-weight: 700; border-bottom: none; } .grand td { font-size: 14px; font-weight: 900; border-top: 1.5px solid #000; }
-  h3 { font-size: 13px; margin: 14px 0 4px; text-transform: uppercase; }
+  h3 { font-size: 13px; margin: 14px 0 4px; text-transform: uppercase; color: ${c.primary}; }
   .sign { display: flex; justify-content: space-between; margin-top: 50px; font-size: 11px; } .sign div { border-top: 1px solid #000; padding-top: 4px; min-width: 180px; text-align: center; }
   </style></head><body>
   <div class="head">${business.logo ? `<img src="${esc(business.logo)}" alt="">` : ''}<div><h1>${esc(business.name)}</h1><div class="sub">${esc([business.address, business.phone && `Tel: ${business.phone}`].filter(Boolean).join(' · '))}</div></div></div>

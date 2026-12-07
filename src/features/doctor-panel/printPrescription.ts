@@ -4,6 +4,7 @@ import type { BusinessSettingsView } from '@/lib/client-types';
 import { formatPkDateTime } from '@/lib/tz';
 import { padToken } from '@/lib/opd';
 import type { ConsultView, RxForm } from './types';
+import { printBrand } from '@/lib/printBrand';
 
 function esc(s: unknown): string {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -15,6 +16,7 @@ export function prescriptionHtml(c: ConsultView, rx: RxForm, business: BusinessS
   const t = c.token;
   const d = c.doctor;
   const v = rx.vitals;
+  const br = printBrand(business);
   const vitals = [
     v.bp && `BP ${v.bp}`,
     v.pulse && `Pulse ${v.pulse}`,
@@ -40,17 +42,20 @@ export function prescriptionHtml(c: ConsultView, rx: RxForm, business: BusinessS
   return `<!doctype html><html><head><meta charset="utf-8"><title>Prescription ${esc(t.patientSnapshot.name)}</title>
 <style>
   @page { size: A5; margin: 10mm; }
-  * { box-sizing: border-box; -webkit-print-color-adjust: economy; print-color-adjust: economy; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   html, body { background: #fff; color: #000; margin: 0; font: 11px/1.45 Arial, sans-serif; }
-  .head { display: flex; justify-content: space-between; border-bottom: 2px solid #000; padding-bottom: 6px; gap: 10px; }
-  .head h1 { margin: 0; font-size: 16px; }
+  .head { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid ${br.primary}; padding-bottom: 6px; gap: 10px; }
+  .head .brand { display: flex; align-items: center; gap: 8px; }
+  .head img { height: 44px; }
+  .head h1 { margin: 0; font-size: 16px; color: ${br.secondary}; }
+  .head .doc b { color: ${br.primary}; }
   .head .doc { text-align: right; }
   .head .doc b { font-size: 14px; }
   .pt { display: flex; flex-wrap: wrap; gap: 4px 16px; border-bottom: 1px solid #000; padding: 6px 0; }
   .body { display: grid; grid-template-columns: 34% 1fr; gap: 12px; margin-top: 8px; min-height: 120mm; }
   .left { border-right: 1px solid #999; padding-right: 10px; }
-  h3 { font-size: 11px; text-transform: uppercase; margin: 8px 0 2px; }
-  .rx { font-size: 22px; font-weight: 700; font-family: Georgia, serif; }
+  h3 { font-size: 11px; text-transform: uppercase; margin: 8px 0 2px; color: ${br.primary}; }
+  .rx { font-size: 22px; font-weight: 700; font-family: Georgia, serif; color: ${br.primary}; }
   ol { list-style: none; padding: 0; margin: 4px 0; }
   li { margin-bottom: 8px; }
   .mn { font-weight: 700; font-size: 12px; }
@@ -61,11 +66,11 @@ export function prescriptionHtml(c: ConsultView, rx: RxForm, business: BusinessS
   .sig div { border-top: 1px solid #000; padding-top: 2px; }
 </style></head><body>
   <div class="head">
-    <div>
+    <div class="brand">${br.logo ? `<img src="${esc(br.logo)}" alt="">` : ''}<div>
       <h1>${esc(business.name)}</h1>
       <div>${esc([business.address, business.phone && `Tel: ${business.phone}`].filter(Boolean).join(' · '))}</div>
       ${business.settings.prescriptionHeader ? `<div>${esc(business.settings.prescriptionHeader)}</div>` : ''}
-    </div>
+    </div></div>
     <div class="doc">
       <b>${esc(d?.name ?? '')}</b><br>
       ${esc([d?.qualification, d?.specialization].filter(Boolean).join(' · '))}

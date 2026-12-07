@@ -32,7 +32,7 @@ export function saleReceiptHtml(sale: SaleView, business: BusinessSettingsView):
   table { width: 100%; border-collapse: collapse; } td { padding: 0.3mm 0; vertical-align: top; }
   .r { text-align: right; white-space: nowrap; padding-left: 2mm; } .b td { font-weight: 700; } .sm { font-size: 9.5px; }
   </style></head><body>
-  <div class="c"><h1>${esc(business.name)}</h1>${business.address ? `<div class="sm">${esc(business.address)}</div>` : ''}${business.phone ? `<div class="sm">Tel: ${esc(business.phone)}</div>` : ''}${business.settings.receiptHeader ? `<div class="sm">${esc(business.settings.receiptHeader)}</div>` : ''}</div>
+  <div class="c">${business.logo ? `<img src="${esc(business.logo)}" alt="" style="max-height:14mm;max-width:70%;filter:grayscale(1) contrast(1.4);margin-bottom:1mm"><br>` : ''}<h1>${esc(business.name)}</h1>${business.address ? `<div class="sm">${esc(business.address)}</div>` : ''}${business.phone ? `<div class="sm">Tel: ${esc(business.phone)}</div>` : ''}${business.settings.receiptHeader ? `<div class="sm">${esc(business.settings.receiptHeader)}</div>` : ''}</div>
   <div class="rule"></div>
   <div class="c t">${isReturn ? 'RETURN VOUCHER' : sale.admissionLabel ? 'WARD MEDICINES' : 'SALE RECEIPT'}</div>
   <div class="c inv">${esc(sale.invoiceNumber)}</div>
