@@ -32,7 +32,12 @@ export interface SupplierView {
   phone?: string;
   address?: string;
   notes?: string;
+  email?: string;
+  contactPerson?: string;
+  creditDays?: number;
   balance: number;
+  /** Part of the balance older than the credit days. */
+  overdue?: number;
   isActive: boolean;
 }
 
@@ -78,6 +83,10 @@ export interface PurchaseView {
   supplierInvoice?: string;
   date: string;
   lines: { name: string; batchNumber: string; expiry: string; packs: number; loose: number; bonus: number; quantity: number; lineTotal: number }[];
+  subtotal?: number;
+  discount?: number;
+  tax?: number;
+  freight?: number;
   total: number;
   paid: number;
   owed: number;

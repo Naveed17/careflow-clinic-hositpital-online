@@ -36,3 +36,40 @@ test('box expiry MM/YY → last day of month', () => {
   assert.equal(normalizeExpiry('2027-03-15'), '2027-03-15');
   assert.equal(normalizeExpiry('13/27'), null);
 });
+
+/* ── Stock-out reasons, supplier terms, CSV ── */
+import { addDays, medicinesFromCsv, MEDICINE_CSV_COLUMNS, overdueAmount, parseCsv, STOCK_OUT_REASONS, toCsv } from '../src/lib/pharmacy';
+
+test('overdue = balance beyond bills inside the credit window', () => {
+  assert.equal(overdueAmount(50000, 30, [20000, 10000]), 20000);
+  assert.equal(overdueAmount(20000, 30, [25000]), 0);
+  assert.equal(overdueAmount(20000, 0, []), 0); // cash supplier: no credit terms
+  assert.equal(overdueAmount(-500, 30, []), 0); // we paid in advance
+});
+
+test('addDays crosses months and years', () => {
+  assert.equal(addDays('2026-12-25', 10), '2027-01-04');
+  assert.equal(addDays('2026-03-01', -1), '2026-02-28');
+});
+
+test('stock-out reasons map to known stock move kinds', () => {
+  const kinds = new Set(['damage', 'expired', 'loss', 'internal', 'supplier_return']);
+  for (const r of STOCK_OUT_REASONS) assert.ok(kinds.has(r.kind), r.value);
+  assert.equal(new Set(STOCK_OUT_REASONS.map((r) => r.value)).size, STOCK_OUT_REASONS.length);
+});
+
+test('CSV: quotes, commas, CRLF and BOM', () => {
+  assert.deepEqual(parseCsv('\uFEFFa,b\r\n"x, y","say ""hi"""\r\n\r\n'), [
+    ['a', 'b'],
+    ['x, y', 'say "hi"'],
+  ]);
+  const rows = [['Panadol 500mg', 'A "1"', 'line\nbreak', 3]];
+  assert.deepEqual(parseCsv(toCsv(rows)), [['Panadol 500mg', 'A "1"', 'line\nbreak', '3']]);
+});
+
+test('medicine CSV import matches headers loosely', () => {
+  const rows = medicinesFromCsv('Name,Generic,Price,Pack Size,Rack,Rx\nPanadol 500mg,Paracetamol,3,10,A1,yes\n,,,,,\n');
+  assert.deepEqual(rows, [{ name: 'Panadol 500mg', genericName: 'Paracetamol', salePrice: '3', unitsPerPack: '10', rackLocation: 'A1', prescriptionRequired: 'yes' }]);
+  const round = medicinesFromCsv(toCsv([[...MEDICINE_CSV_COLUMNS], MEDICINE_CSV_COLUMNS.map((c) => (c === 'name' ? 'Brufen' : ''))]));
+  assert.deepEqual(round, [{ name: 'Brufen' }]);
+});

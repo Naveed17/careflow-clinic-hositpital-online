@@ -76,7 +76,7 @@ const stockMoveSchema = new Schema(
     productName: String,
     batchId: Schema.Types.ObjectId,
     batchNumber: String,
-    kind: { type: String, enum: ['purchase', 'sale', 'return', 'adjust', 'damage', 'expired'], required: true },
+    kind: { type: String, enum: ['purchase', 'sale', 'return', 'adjust', 'damage', 'expired', 'loss', 'internal', 'supplier_return'], required: true },
     quantity: { type: Number, required: true }, // + in, − out (base units)
     value: { type: Number, default: 0 }, // at purchase cost
     ref: { model: String, id: Schema.Types.ObjectId, label: String },
@@ -142,7 +142,7 @@ export interface StockMoveDoc {
   userId?: mongoose.Types.ObjectId;
   productName?: string;
   batchNumber?: string;
-  kind: 'purchase' | 'sale' | 'return' | 'adjust' | 'damage' | 'expired';
+  kind: 'purchase' | 'sale' | 'return' | 'adjust' | 'damage' | 'expired' | 'loss' | 'internal' | 'supplier_return';
   quantity: number;
   value: number;
   reason?: string;

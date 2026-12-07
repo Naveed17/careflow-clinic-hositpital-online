@@ -8,8 +8,9 @@ import { Pos } from '@/features/pharmacy/Pos';
 import { MedicinesTab } from '@/features/pharmacy/MedicinesTab';
 import { PurchasesTab, SuppliersTab } from '@/features/pharmacy/PurchasesTab';
 import { SaleDialog, SalesTab } from '@/features/pharmacy/SalesTab';
+import { StockHistoryTab } from '@/features/pharmacy/StockHistoryTab';
 
-type TabKey = 'pos' | 'medicines' | 'purchases' | 'suppliers' | 'sales';
+type TabKey = 'pos' | 'medicines' | 'purchases' | 'suppliers' | 'sales' | 'history';
 
 export default function PharmacyPage() {
   const theme = useTheme();
@@ -44,6 +45,7 @@ export default function PharmacyPage() {
           <Tab value="purchases" disableRipple label="Purchases" />
           <Tab value="suppliers" disableRipple label="Suppliers" />
           <Tab value="sales" disableRipple label="Sales & returns" />
+          <Tab value="history" disableRipple label="Stock history" />
         </Tabs>
       </Box>
       {tab === 'pos' && <IndentQueue kinds={['pharmacy']} title="Ward medicine indents (sell to the admission, then mark Supplied)" />}
@@ -52,6 +54,7 @@ export default function PharmacyPage() {
       {tab === 'purchases' && <PurchasesTab />}
       {tab === 'suppliers' && <SuppliersTab />}
       {tab === 'sales' && <SalesTab onOpen={setInvoice} />}
+      {tab === 'history' && <StockHistoryTab />}
       {invoice && <SaleDialog invoice={invoice} onClose={() => setInvoice(null)} />}
     </Stack>
   );

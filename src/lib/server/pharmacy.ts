@@ -16,7 +16,7 @@ import { Patient } from '@/models/Patient';
 import { Admission } from '@/models/Admission';
 import { rs, PAYMENT_METHODS, type PaymentMethod } from '@/lib/money';
 import { pkDate } from '@/lib/tz';
-import { invoiceNo, lineTotal, normalizeExpiry, pickFifo, returnNo, stockOf } from '@/lib/pharmacy';
+import { addDays, invoiceNo, lineTotal, normalizeExpiry, overdueAmount, pickFifo, returnNo, STOCK_OUT_REASONS, stockOf } from '@/lib/pharmacy';
 import { admissionNo, erNo } from '@/lib/ipd';
 
 const oid = z.string().refine((v) => mongoose.isValidObjectId(v), 'invalid id');
@@ -170,20 +170,41 @@ export const supplierSchema = z.object({
   phone: zPhone,
   address: text(200),
   notes: text(300),
+  email: z.union([z.literal(''), z.string().trim().email().max(120)]).optional().transform((v) => v || undefined),
+  contactPerson: text(80),
+  creditDays: z.coerce.number().int().min(0).max(365).default(0),
+  /** Only when adding: what we already owe them from before this system. */
+  openingBalance: money.optional(),
   isActive: z.boolean().default(true),
 });
 
+/** Suppliers with the overdue part of the balance (bills older than their credit days). */
 export async function listSuppliers(ctx: ApiContext) {
-  return Supplier.find({ businessId: ctx.businessId }).sort({ isActive: -1, name: 1 }).lean();
+  const rows = await Supplier.find({ businessId: ctx.businessId }).sort({ isActive: -1, name: 1 }).lean();
+  const maxDays = Math.max(0, ...rows.map((r) => r.creditDays ?? 0));
+  const today = pkDate();
+  const recent = maxDays
+    ? await Purchase.find({ businessId: ctx.businessId, date: { $gt: addDays(today, -maxDays) } }).select('supplierId date total').lean()
+    : [];
+  return rows.map((r) => {
+    const days = r.creditDays ?? 0;
+    const cutoff = addDays(today, -days);
+    const totals = recent.filter((x) => x.supplierId.equals(r._id) && x.date > cutoff).map((x) => x.total);
+    return { ...r, overdue: overdueAmount(r.balance, days, totals) };
+  });
 }
 
 /** Details only — the balance is never edited directly. */
 export async function saveSupplier(ctx: ApiContext, input: z.infer<typeof supplierSchema>, id?: string, session?: ClientSession) {
+  const { openingBalance, ...details } = input;
   try {
-    const doc = id
-      ? await Supplier.findOneAndUpdate({ _id: id, businessId: ctx.businessId }, { $set: input }, { new: true, session })
-      : (await Supplier.create([{ businessId: ctx.businessId, ...input, balance: 0 }], { session }))[0];
+    let doc = id
+      ? await Supplier.findOneAndUpdate({ _id: id, businessId: ctx.businessId }, { $set: details }, { new: true, session })
+      : (await Supplier.create([{ businessId: ctx.businessId, ...details, balance: 0 }], { session }))[0];
     if (!doc) throw new ApiError(404, 'Supplier not found.');
+    if (!id && openingBalance && openingBalance > 0) {
+      doc = await supplierEntry(ctx, doc._id, 'opening', rs(openingBalance), undefined, session, { note: 'Opening balance (owed before this system)' });
+    }
     await writeAudit(ctx, { action: id ? 'supplier.update' : 'supplier.create', entity: 'Supplier', entityId: String(doc._id), entityLabel: doc.name });
     return doc;
   } catch (err) {
@@ -195,7 +216,7 @@ export async function saveSupplier(ctx: ApiContext, input: z.infer<typeof suppli
 async function supplierEntry(
   ctx: ApiContext,
   supplierId: mongoose.Types.ObjectId,
-  kind: 'purchase' | 'payment' | 'purchase_edit',
+  kind: 'purchase' | 'payment' | 'purchase_edit' | 'opening' | 'return' | 'adjustment',
   amount: number,
   ref: { model: string; id: mongoose.Types.ObjectId; label: string } | undefined,
   session: ClientSession | undefined,
@@ -224,6 +245,24 @@ export async function paySupplier(ctx: ApiContext, id: string, input: z.infer<ty
     return sup;
   });
   await writeAudit(ctx, { action: 'supplier.payment', entity: 'Supplier', entityId: id, entityLabel: s.name, newValue: { amount: input.amount, method: input.method, balanceAfter: s.balance } });
+  return s;
+}
+
+export const supplierAdjustSchema = z.object({
+  /** + we owe more, − we owe less (rate difference, claim, settlement). */
+  amount: z.coerce.number().min(-100_000_000).max(100_000_000).refine((v) => Math.abs(v) >= 1, 'must be at least 1'),
+  note: z.string().trim().min(3, 'write a reason').max(200),
+});
+
+/** Balance correction with a reason, no cash moves (owner / manager). */
+export async function adjustSupplier(ctx: ApiContext, id: string, input: z.infer<typeof supplierAdjustSchema>) {
+  ctx.require('canStockAdjust');
+  ctx.require('canViewCostPrice');
+  if (!mongoose.isValidObjectId(id)) throw new ApiError(400, 'Invalid supplier.');
+  const before = await Supplier.findOne({ _id: id, businessId: ctx.businessId }).lean();
+  if (!before) throw new ApiError(404, 'Supplier not found.');
+  const s = await withTransaction((session) => supplierEntry(ctx, before._id, 'adjustment', rs(input.amount), undefined, session, { note: input.note }));
+  await writeAudit(ctx, { action: 'supplier.adjust', entity: 'Supplier', entityId: id, entityLabel: s.name, oldValue: before.balance, newValue: s.balance, reason: input.note });
   return s;
 }
 
@@ -259,6 +298,10 @@ export const purchaseSchema = z.object({
     .min(1)
     .max(200),
   discount: money.default(0),
+  /** Sales tax / GST on the bill. */
+  tax: money.default(0),
+  /** Freight / delivery charged by the supplier. */
+  freight: money.default(0),
   paid: money.default(0),
   paidMethod: z.enum(['cash', 'easypaisa', 'jazzcash', 'bank', 'cheque']).default('cash'),
   notes: text(300),
@@ -297,7 +340,9 @@ export async function createPurchase(ctx: ApiContext, input: z.infer<typeof purc
   });
   const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
   const discount = Math.min(rs(input.discount), subtotal);
-  const total = subtotal - discount;
+  const tax = rs(input.tax);
+  const freight = rs(input.freight);
+  const total = subtotal - discount + tax + freight;
   const paid = Math.min(rs(input.paid), total);
 
   const purchase = await withTransaction(async (session) => {
@@ -339,6 +384,8 @@ export async function createPurchase(ctx: ApiContext, input: z.infer<typeof purc
           lines,
           subtotal,
           discount,
+          tax,
+          freight,
           total,
           paid,
           paidMethod: paid > 0 ? input.paidMethod : undefined,
@@ -363,7 +410,7 @@ export async function createPurchase(ctx: ApiContext, input: z.infer<typeof purc
     entity: 'Purchase',
     entityId: String(purchase._id),
     entityLabel: `P-${String(purchase.purchaseNumber).padStart(4, '0')} · ${purchase.supplierName}`,
-    newValue: { total, paid, lines: lines.length },
+    newValue: { total, tax, freight, paid, lines: lines.length },
   });
   return purchase;
 }
@@ -687,16 +734,23 @@ export async function returnSale(ctx: ApiContext, saleId: string, input: z.infer
 
 /* ══ Stock adjust / write-off ══════════════════════════════ */
 
+const OUT_VALUES = STOCK_OUT_REASONS.map((r) => r.value) as [string, ...string[]];
+
 export const adjustSchema = z.object({
   batchId: oid,
-  kind: z.enum(['adjust', 'damage', 'expired']),
-  /** adjust: the counted quantity; damage/expired: how many to write off. */
+  /** 'adjust' = physical count; anything else is a stock-out reason (STOCK_OUT_REASONS). */
+  kind: z.enum(['adjust', ...OUT_VALUES] as [string, ...string[]]),
+  /** adjust: the counted quantity; otherwise: how many go out. */
   quantity: z.coerce.number().int().min(0).max(10_000_000),
   reason: z.string().trim().min(3, 'write a reason').max(200),
+  /** Return to supplier / recall: who takes it back (defaults to the batch's supplier). */
+  supplierId: oid.optional(),
 });
 
 export async function adjustStock(ctx: ApiContext, productId: string, input: z.infer<typeof adjustSchema>) {
   ctx.require(input.kind === 'adjust' ? 'canStockAdjust' : 'canWriteOffDamage');
+  const out = STOCK_OUT_REASONS.find((r) => r.value === input.kind);
+  const moveKind = out ? out.kind : 'adjust';
   const res = await withTransaction(async (session) => {
     const p = await Product.findOne({ _id: productId, businessId: ctx.businessId, isDeleted: false }).session(session ?? null);
     if (!p) throw new ApiError(404, 'Medicine not found.');
@@ -708,14 +762,24 @@ export async function adjustStock(ctx: ApiContext, productId: string, input: z.i
     if (delta === 0) throw new ApiError(400, 'Nothing changes.');
     b.quantity = before + delta;
     await p.save({ session });
+    const value = rs(Math.abs(delta) * b.purchasePrice);
+    const reason = out ? `${out.label}: ${input.reason}` : input.reason;
+    let ref: { model: string; id: mongoose.Types.ObjectId; label: string } | undefined;
+    if (moveKind === 'supplier_return') {
+      const supplierId = input.supplierId ? new mongoose.Types.ObjectId(input.supplierId) : b.supplierId;
+      if (!supplierId) throw new ApiError(400, 'Pick the supplier who takes this stock back.');
+      // We owe them less by what this stock cost us.
+      const sup = await supplierEntry(ctx, supplierId, 'return', -value, { model: 'Product', id: p._id, label: `${p.name} · batch ${b.batchNumber} × ${-delta}` }, session, { note: reason });
+      ref = { model: 'Supplier', id: sup._id, label: sup.name };
+    }
     await StockMove.create(
-      [{ businessId: ctx.businessId, branchId: ctx.branchId, productId: p._id, productName: p.name, batchId: b._id, batchNumber: b.batchNumber, kind: input.kind, quantity: delta, value: rs(Math.abs(delta) * b.purchasePrice), reason: input.reason, userId: ctx.user.id, userName: ctx.user.name }],
+      [{ businessId: ctx.businessId, branchId: ctx.branchId, productId: p._id, productName: p.name, batchId: b._id, batchNumber: b.batchNumber, kind: moveKind, quantity: delta, value, ref, reason, userId: ctx.user.id, userName: ctx.user.name }],
       { session },
     );
     return { p, b, before, delta };
   });
   await writeAudit(ctx, {
-    action: input.kind === 'adjust' ? 'stock.adjust' : 'stock.write_off',
+    action: input.kind === 'adjust' ? 'stock.adjust' : moveKind === 'supplier_return' ? 'stock.supplier_return' : 'stock.write_off',
     entity: 'Product',
     entityId: productId,
     entityLabel: `${res.p.name} · batch ${res.b.batchNumber}`,
@@ -734,6 +798,107 @@ export async function stockMoves(ctx: ApiContext, q: { from: string; to: string;
   };
   if (q.kind && q.kind !== 'all') filter.kind = q.kind;
   return StockMove.find(filter).sort({ at: -1 }).limit(500).lean();
+}
+
+/** Stock health for the Medicines screen: expiry risk, low / out of stock, write-offs this month. */
+export async function stockSummary(ctx: ApiContext) {
+  const canCost = ctx.session.sessionUser.permissions.canViewCostPrice;
+  const today = pkDate();
+  const d30 = addDays(today, 30);
+  const d90 = addDays(today, 90);
+  const rows = await Product.find({ businessId: ctx.businessId, isDeleted: false }).select('isActive lowStockThreshold batches').lean();
+  const bucket = () => ({ count: 0, qty: 0, value: 0 });
+  const out = { expired: bucket(), within30: bucket(), within90: bucket(), stockValue: 0, low: 0, outOfStock: 0, products: 0 };
+  for (const p of rows) {
+    if (!p.isActive) continue;
+    out.products++;
+    const mine = p.batches.filter((b) => b.branchId.equals(ctx.branchId) && b.quantity > 0);
+    const seen = new Set<string>();
+    for (const b of mine) {
+      const v = b.quantity * b.purchasePrice;
+      const key = b.expiry < today ? 'expired' : b.expiry <= d30 ? 'within30' : b.expiry <= d90 ? 'within90' : null;
+      if (key) {
+        out[key].qty += b.quantity;
+        out[key].value += v;
+        if (!seen.has(key)) out[key].count++;
+        seen.add(key);
+      }
+      if (b.expiry >= today) out.stockValue += v;
+    }
+    const stock = stockOf(p.batches, ctx.branchId, today);
+    if (stock <= 0) out.outOfStock++;
+    else if (stock <= p.lowStockThreshold) out.low++;
+  }
+  const monthStart = new Date(`${today.slice(0, 8)}01T00:00:00+05:00`);
+  const losses = await StockMove.aggregate<{ _id: string; value: number; qty: number }>([
+    { $match: { businessId: ctx.businessId, branchId: ctx.branchId, kind: { $in: ['damage', 'expired', 'loss', 'internal', 'supplier_return'] }, at: { $gte: monthStart } } },
+    { $group: { _id: '$kind', value: { $sum: '$value' }, qty: { $sum: '$quantity' } } },
+  ]);
+  const money = (x: number) => (canCost ? Math.round(x) : null);
+  const b = (x: { count: number; qty: number; value: number }) => ({ count: x.count, qty: x.qty, value: money(x.value) });
+  return {
+    expired: b(out.expired),
+    within30: b(out.within30),
+    within90: b(out.within90),
+    stockValue: money(out.stockValue),
+    low: out.low,
+    outOfStock: out.outOfStock,
+    products: out.products,
+    thisMonthOut: losses.map((l) => ({ kind: l._id, qty: -l.qty, value: money(l.value) })),
+  };
+}
+
+export const importProductsSchema = z.object({
+  rows: z.array(z.record(z.string(), z.unknown())).min(1).max(3000),
+  /** Update medicines that already exist (matched by barcode, then name). */
+  overwrite: z.boolean().default(false),
+});
+
+/** Bulk add medicines from a CSV sheet (no stock: stock comes in through purchases). */
+export async function importProducts(ctx: ApiContext, input: z.infer<typeof importProductsSchema>) {
+  ctx.require('canStockAdjust');
+  const existing = await Product.find({ businessId: ctx.businessId, isDeleted: false }).select('name barcode').lean();
+  const byName = new Map(existing.map((p) => [p.name.trim().toLowerCase(), p._id]));
+  const byCode = new Map(existing.filter((p) => p.barcode).map((p) => [p.barcode!, p._id]));
+  const errors: { row: number; message: string }[] = [];
+  let added = 0;
+  let updated = 0;
+  let skipped = 0;
+  const yes = (v: unknown) => /^(y|yes|true|1|rx)$/i.test(String(v ?? '').trim());
+  for (const [i, raw] of input.rows.entries()) {
+    const form = MEDICINE_FORMS.find((f) => f.toLowerCase() === String(raw.form ?? '').trim().toLowerCase()) ?? 'Other';
+    const parsed = productSchema.safeParse({
+      ...raw,
+      form: raw.form ? form : undefined,
+      prescriptionRequired: yes(raw.prescriptionRequired),
+      packSalePrice: raw.packSalePrice === '' ? undefined : raw.packSalePrice,
+    });
+    if (!parsed.success) {
+      errors.push({ row: i + 2, message: parsed.error.issues.map((x) => `${x.path.join('.')}: ${x.message}`).join('; ') });
+      continue;
+    }
+    const d = parsed.data;
+    const id = (d.barcode && byCode.get(d.barcode)) || byName.get(d.name.trim().toLowerCase());
+    if (id && !input.overwrite) {
+      skipped++;
+      continue;
+    }
+    try {
+      if (id) {
+        await Product.updateOne({ _id: id }, { $set: { ...d, barcode: d.barcode || undefined } });
+        updated++;
+      } else {
+        const doc = await Product.create({ businessId: ctx.businessId, ...d, barcode: d.barcode || undefined });
+        byName.set(d.name.trim().toLowerCase(), doc._id);
+        if (d.barcode) byCode.set(d.barcode, doc._id);
+        added++;
+      }
+    } catch (err) {
+      errors.push({ row: i + 2, message: (err as { code?: number }).code === 11000 ? 'barcode already used by another medicine' : 'could not save' });
+    }
+  }
+  await writeAudit(ctx, { action: 'product.import', entity: 'Product', entityLabel: `CSV import: ${added} added, ${updated} updated`, newValue: { added, updated, skipped, errors: errors.length } });
+  return { added, updated, skipped, errors: errors.slice(0, 50) };
 }
 
 /** Open admissions, for "charge to ward" at the POS. */

@@ -33,6 +33,7 @@ import { formatRs, PAYMENT_METHOD_LABEL, type PaymentMethod } from '@/lib/money'
 import { formatPkDateTime, pkDate } from '@/lib/tz';
 import { purchaseNo, type ProductView, type PurchaseView, type SupplierView } from './types';
 import { PhoneField } from '@/components/PkFields';
+import { useSession } from '@/app/_providers/SessionContext';
 
 const PAY_METHODS = ['cash', 'easypaisa', 'jazzcash', 'bank', 'cheque'] as const;
 
@@ -60,6 +61,8 @@ function PurchaseDialog({ onClose }: { onClose: () => void }) {
   const [date, setDate] = useState(pkDate());
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [discount, setDiscount] = useState('');
+  const [tax, setTax] = useState('');
+  const [freight, setFreight] = useState('');
   const [paid, setPaid] = useState('');
   const [method, setMethod] = useState<(typeof PAY_METHODS)[number]>('cash');
   const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
@@ -69,7 +72,7 @@ function PurchaseDialog({ onClose }: { onClose: () => void }) {
     return Math.round(Number(l.packs || 0) * Number(l.packCost || 0) + (Number(l.loose || 0) * Number(l.packCost || 0)) / per);
   };
   const subtotal = lines.reduce((s, l) => s + lineTotal(l), 0);
-  const total = Math.max(0, subtotal - Number(discount || 0));
+  const total = Math.max(0, subtotal - Math.min(subtotal, Number(discount || 0)) + Number(tax || 0) + Number(freight || 0));
 
   const save = useMutation({
     mutationFn: () =>
@@ -83,6 +86,8 @@ function PurchaseDialog({ onClose }: { onClose: () => void }) {
             .filter((l) => l.product)
             .map((l) => ({ productId: l.product!._id, batchNumber: l.batchNumber, expiry: l.expiry, packs: Number(l.packs || 0), loose: Number(l.loose || 0), bonus: Number(l.bonus || 0), packCost: Number(l.packCost || 0) })),
           discount: Number(discount || 0),
+          tax: Number(tax || 0),
+          freight: Number(freight || 0),
           paid: paid === '' ? 0 : Number(paid),
           paidMethod: method,
         },
@@ -108,7 +113,7 @@ function PurchaseDialog({ onClose }: { onClose: () => void }) {
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '2fr 1fr 1fr' } }}>
             <Autocomplete
               freeSolo
-              options={suppliers.data ?? []}
+              options={(suppliers.data ?? []).filter((s) => s.isActive)}
               value={supplier}
               onChange={(_, v) => setSupplier(v)}
               onInputChange={(_, v, reason) => reason === 'input' && setSupplier(v)}
@@ -161,8 +166,18 @@ function PurchaseDialog({ onClose }: { onClose: () => void }) {
               </Button>
             </Stack>
           </Box>
-          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr 1fr auto' }, alignItems: 'center' }}>
+          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr 1fr' }, alignItems: 'center' }}>
             <TextField label="Discount (Rs)" type="number" value={discount} onChange={(e) => setDiscount(e.target.value)} />
+            <TextField label="Sales tax / GST (Rs)" type="number" value={tax} onChange={(e) => setTax(e.target.value)} />
+            <TextField label="Freight / delivery (Rs)" type="number" value={freight} onChange={(e) => setFreight(e.target.value)} />
+          </Box>
+          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr 1fr auto' }, alignItems: 'center' }}>
+            <Typography variant="body2" color="text.secondary">
+              Items {formatRs(subtotal)}
+              {Number(discount) > 0 && ` − discount ${formatRs(Number(discount))}`}
+              {Number(tax) > 0 && ` + tax ${formatRs(Number(tax))}`}
+              {Number(freight) > 0 && ` + freight ${formatRs(Number(freight))}`}
+            </Typography>
             <TextField label="Paid now (Rs)" type="number" value={paid} onChange={(e) => setPaid(e.target.value)} helperText={`Rest (${formatRs(Math.max(0, total - Number(paid || 0)))}) is owed to the supplier`} />
             <TextField select label="Paid by" value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
               {PAY_METHODS.map((m) => (
@@ -204,7 +219,7 @@ export function PurchasesTab() {
     <>
       <TablePageShell
         title="Purchases"
-        subtitle="Stock received from suppliers. Supplier balances change only through purchases and payments."
+        subtitle="Stock received from suppliers. Supplier balances change only through purchases, payments, returns and recorded adjustments."
         fetching={isFetching && !isLoading}
         action={
           <Button variant="contained" startIcon={<AddOutlinedIcon />} onClick={() => setAdding(true)} sx={{ borderRadius: 2, fontWeight: 700 }}>
@@ -257,6 +272,11 @@ export function PurchasesTab() {
                 </TableCell>
                 <TableCell align="right" sx={{ fontWeight: 800 }}>
                   {formatRs(p.total)}
+                  {(p.tax || p.freight) ? (
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontWeight: 400 }}>
+                      {[p.tax ? `tax ${formatRs(p.tax)}` : '', p.freight ? `freight ${formatRs(p.freight)}` : ''].filter(Boolean).join(' · ')}
+                    </Typography>
+                  ) : null}
                 </TableCell>
                 <TableCell align="right">{formatRs(p.paid)}</TableCell>
                 <TableCell align="right" sx={{ color: p.owed ? 'warning.dark' : 'text.secondary', fontWeight: 700 }}>
@@ -276,9 +296,23 @@ export function PurchasesTab() {
 
 function SupplierDialog({ supplier, onClose }: { supplier: SupplierView | null; onClose: () => void }) {
   const qc = useQueryClient();
-  const [f, setF] = useState({ name: supplier?.name ?? '', company: supplier?.company ?? '', phone: supplier?.phone ?? '', address: supplier?.address ?? '', notes: supplier?.notes ?? '', isActive: supplier?.isActive ?? true });
+  const [f, setF] = useState({
+    name: supplier?.name ?? '',
+    company: supplier?.company ?? '',
+    contactPerson: supplier?.contactPerson ?? '',
+    phone: supplier?.phone ?? '',
+    email: supplier?.email ?? '',
+    address: supplier?.address ?? '',
+    notes: supplier?.notes ?? '',
+    creditDays: String(supplier?.creditDays ?? 0),
+    openingBalance: '',
+    isActive: supplier?.isActive ?? true,
+  });
   const save = useMutation({
-    mutationFn: () => (supplier ? api(`/api/pharmacy/suppliers/${supplier._id}`, { method: 'PATCH', body: f }) : api('/api/pharmacy/suppliers', { body: f })),
+    mutationFn: () => {
+      const body = { ...f, creditDays: Number(f.creditDays || 0), openingBalance: !supplier && f.openingBalance !== '' ? Number(f.openingBalance) : undefined };
+      return supplier ? api(`/api/pharmacy/suppliers/${supplier._id}`, { method: 'PATCH', body }) : api('/api/pharmacy/suppliers', { body });
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['suppliers'] });
       onClose();
@@ -286,14 +320,27 @@ function SupplierDialog({ supplier, onClose }: { supplier: SupplierView | null; 
   });
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs" PaperProps={dialogPaperProps}>
-      <FormDialogTitle title={supplier ? 'Edit supplier' : 'Add supplier'} subtitle="The balance changes only through purchases and payments." />
+      <FormDialogTitle title={supplier ? 'Edit supplier' : 'Add supplier'} subtitle="The balance changes through purchases, payments, returns and recorded adjustments." />
       <DialogContent sx={dialogContentSx}>
         <Stack spacing={2} sx={{ pt: 0.5 }}>
           {save.isError && <Alert severity="error">{errorMessage(save.error)}</Alert>}
           <TextField label="Name" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           <TextField label="Company / distributor" value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} />
           <PhoneField kind="phone" label="Phone" value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />
+          <TextField label="Contact person" value={f.contactPerson} onChange={(e) => setF({ ...f, contactPerson: e.target.value })} />
+          <TextField label="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
           <TextField label="Address" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
+          <TextField label="Credit days" type="number" value={f.creditDays} onChange={(e) => setF({ ...f, creditDays: e.target.value })} helperText="Days we get to pay a bill. 0 = cash supplier. Bills older than this show as overdue." />
+          {!supplier && (
+            <TextField label="Opening balance (Rs)" type="number" value={f.openingBalance} onChange={(e) => setF({ ...f, openingBalance: e.target.value })} helperText="What we already owe them from before this system. Leave empty if nothing." />
+          )}
+          <TextField label="Notes" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
+          {supplier && (
+            <TextField select label="Status" value={f.isActive ? 'yes' : 'no'} onChange={(e) => setF({ ...f, isActive: e.target.value === 'yes' })}>
+              <MenuItem value="yes">Active</MenuItem>
+              <MenuItem value="no">Inactive (hidden from new purchases)</MenuItem>
+            </TextField>
+          )}
         </Stack>
       </DialogContent>
       <DialogActions sx={dialogActionsSx}>
@@ -308,11 +355,27 @@ function SupplierDialog({ supplier, onClose }: { supplier: SupplierView | null; 
   );
 }
 
+const LEDGER_KIND: Record<string, string> = { purchase: 'Purchase', payment: 'Payment', purchase_edit: 'Purchase edit', opening: 'Opening balance', return: 'Returned stock', adjustment: 'Adjustment' };
+
 function LedgerDialog({ supplier, onClose }: { supplier: SupplierView; onClose: () => void }) {
   const qc = useQueryClient();
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<(typeof PAY_METHODS)[number]>('cash');
   const [note, setNote] = useState('');
+  const user = useSession();
+  const canAdjust = user.permissions.canStockAdjust && user.permissions.canViewCostPrice;
+  const [adjAmount, setAdjAmount] = useState('');
+  const [adjNote, setAdjNote] = useState('');
+  const adjust = useMutation({
+    mutationFn: () => api(`/api/pharmacy/suppliers/${supplier._id}/adjust`, { body: { amount: Number(adjAmount), note: adjNote } }),
+    onSuccess: () => {
+      setAdjAmount('');
+      setAdjNote('');
+      void qc.invalidateQueries({ queryKey: ['supplier-ledger', supplier._id] });
+      void qc.invalidateQueries({ queryKey: ['suppliers'] });
+      showAppToast({ type: 'success', message: 'Balance adjusted' });
+    },
+  });
   const ledger = useQuery({
     queryKey: ['supplier-ledger', supplier._id],
     queryFn: () => api<{ supplier: SupplierView; rows: { _id: string; kind: string; amount: number; balanceAfter: number; method?: string; ref?: { label?: string }; note?: string; userName?: string; at: string }[] }>(`/api/pharmacy/suppliers/${supplier._id}`),
@@ -334,6 +397,12 @@ function LedgerDialog({ supplier, onClose }: { supplier: SupplierView; onClose: 
       <DialogContent sx={dialogContentSx}>
         <Stack spacing={2}>
           {pay.isError && <Alert severity="error">{errorMessage(pay.error)}</Alert>}
+          {adjust.isError && <Alert severity="error">{errorMessage(adjust.error)}</Alert>}
+          {(supplier.creditDays ?? 0) > 0 && (
+            <Typography variant="body2" color={supplier.overdue ? 'error.main' : 'text.secondary'} fontWeight={supplier.overdue ? 700 : 400}>
+              Credit {supplier.creditDays} days{supplier.overdue ? ` · overdue ${formatRs(supplier.overdue)}` : ' · nothing overdue'}
+            </Typography>
+          )}
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
             <TextField size="small" label="Pay (Rs)" type="number" value={amount} onChange={(e) => setAmount(e.target.value)} />
             <ToggleButtonGroup size="small" exclusive value={method} onChange={(_, v) => v && setMethod(v)}>
@@ -348,6 +417,15 @@ function LedgerDialog({ supplier, onClose }: { supplier: SupplierView; onClose: 
               Pay
             </SubmitButton>
           </Stack>
+          {canAdjust && (
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
+              <TextField size="small" label="Adjust balance (Rs, − to reduce)" type="number" value={adjAmount} onChange={(e) => setAdjAmount(e.target.value)} sx={{ width: { sm: 220 } }} />
+              <TextField size="small" label="Reason (rate difference, claim…)" value={adjNote} onChange={(e) => setAdjNote(e.target.value)} sx={{ flex: 1 }} />
+              <SubmitButton size="small" color="inherit" loading={adjust.isPending} disabled={!(Math.abs(Number(adjAmount)) >= 1) || adjNote.trim().length < 3} onClick={() => adjust.mutate()}>
+                Adjust
+              </SubmitButton>
+            </Stack>
+          )}
           <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, maxHeight: 400, overflowY: 'auto' }}>
             {(ledger.data?.rows ?? []).map((r) => (
               <Stack key={r._id} direction="row" spacing={2} sx={{ px: 1.5, py: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
@@ -355,7 +433,7 @@ function LedgerDialog({ supplier, onClose }: { supplier: SupplierView; onClose: 
                   {formatPkDateTime(r.at)}
                 </Typography>
                 <Typography variant="body2" sx={{ flex: 1 }}>
-                  {r.kind === 'purchase' ? 'Purchase' : 'Payment'} {r.ref?.label ?? ''} {r.method ? `· ${PAYMENT_METHOD_LABEL[r.method as PaymentMethod] ?? r.method}` : ''} {r.note ? `· ${r.note}` : ''}
+                  {LEDGER_KIND[r.kind] ?? r.kind} {r.ref?.label ?? ''} {r.method ? `· ${PAYMENT_METHOD_LABEL[r.method as PaymentMethod] ?? r.method}` : ''} {r.note ? `· ${r.note}` : ''}
                 </Typography>
                 <Typography variant="body2" fontWeight={800} color={r.amount < 0 ? 'success.main' : 'warning.dark'}>
                   {r.amount < 0 ? '−' : '+'}
@@ -383,11 +461,12 @@ export function SuppliersTab() {
   const [dlg, setDlg] = useState<SupplierView | 'new' | null>(null);
   const [ledger, setLedger] = useState<SupplierView | null>(null);
   const totalOwed = data.reduce((s, x) => s + x.balance, 0);
+  const totalOverdue = data.reduce((s, x) => s + (x.overdue ?? 0), 0);
   return (
     <>
       <TablePageShell
         title="Suppliers"
-        subtitle={`Total owed to suppliers: ${formatRs(totalOwed)}`}
+        subtitle={`Total owed to suppliers: ${formatRs(totalOwed)}${totalOverdue ? ` · overdue ${formatRs(totalOverdue)}` : ''}`}
         action={
           <Button variant="contained" startIcon={<AddOutlinedIcon />} onClick={() => setDlg('new')} sx={{ borderRadius: 2, fontWeight: 700 }}>
             Add supplier
@@ -399,25 +478,32 @@ export function SuppliersTab() {
           <TableRow>
             <TableCell>Supplier</TableCell>
             <TableCell>Phone</TableCell>
+            <TableCell>Credit</TableCell>
             <TableCell align="right">We owe</TableCell>
             <TableCell align="right" />
           </TableRow>
         </TableHead>
         <TableBody>
           {isLoading ? (
-            <TableRowsSkeleton cols={4} rows={3} />
+            <TableRowsSkeleton cols={5} rows={3} />
           ) : (
             data.map((s) => (
-              <TableRow key={s._id} sx={tableSx.row}>
+              <TableRow key={s._id} sx={{ ...tableSx.row, opacity: s.isActive ? 1 : 0.5 }}>
                 <TableCell>
                   <Typography fontWeight={700}>{s.name}</Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {s.company}
+                    {[s.company, s.contactPerson].filter(Boolean).join(' · ')}
                   </Typography>
                 </TableCell>
                 <TableCell>{s.phone ?? '—'}</TableCell>
+                <TableCell>{s.creditDays ? `${s.creditDays} days` : 'Cash'}</TableCell>
                 <TableCell align="right" sx={{ fontWeight: 800, color: s.balance > 0 ? 'warning.dark' : 'text.secondary' }}>
                   {formatRs(s.balance)}
+                  {(s.overdue ?? 0) > 0 && (
+                    <Typography variant="caption" color="error.main" sx={{ display: 'block', fontWeight: 700 }}>
+                      overdue {formatRs(s.overdue!)}
+                    </Typography>
+                  )}
                 </TableCell>
                 <TableCell align="right">
                   <Stack direction="row" spacing={0.75} justifyContent="flex-end">
@@ -438,7 +524,7 @@ export function SuppliersTab() {
           )}
           {!isLoading && data.length === 0 && (
             <TableRow>
-              <TableCell colSpan={4} align="center" sx={{ py: 5, color: 'text.secondary' }}>
+              <TableCell colSpan={5} align="center" sx={{ py: 5, color: 'text.secondary' }}>
                 <ReceiptLongOutlinedIcon sx={{ verticalAlign: 'middle', mr: 1 }} />
                 No suppliers yet. They are also added from a purchase.
               </TableCell>

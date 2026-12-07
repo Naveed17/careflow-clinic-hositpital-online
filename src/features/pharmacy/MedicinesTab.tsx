@@ -4,8 +4,10 @@ import AddOutlinedIcon from '@mui/icons-material/AddOutlined';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import InventoryOutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Checkbox,
@@ -32,7 +34,10 @@ import { useSession } from '@/app/_providers/SessionContext';
 import { useBusinessSettings } from '@/features/opd/queries';
 import { api, errorMessage } from '@/lib/api-client';
 import { formatRs } from '@/lib/money';
-import type { ProductView } from './types';
+import { PHARMACY_CATEGORIES, STOCK_OUT_REASONS } from '@/lib/pharmacy';
+import type { ProductView, SupplierView } from './types';
+import { StockSummaryStrip } from './StockSummary';
+import { ExportMedicinesButton, ImportMedicinesDialog } from './MedicinesCsv';
 
 const FORMS = ['Tablet', 'Capsule', 'Syrup', 'Suspension', 'Injection', 'Drip', 'Drops', 'Cream', 'Ointment', 'Sachet', 'Inhaler', 'Suppository', 'Device', 'Other'];
 
@@ -103,7 +108,13 @@ function ProductDialog({ product, onClose }: { product: ProductView | null; onCl
             <TextField label={`Price per ${f.packName || 'pack'} (optional)`} type="number" value={f.packSalePrice} onChange={(e) => set('packSalePrice', e.target.value)} helperText={`Empty = ${f.unitsPerPack || 1} × unit price`} />
             <TextField label="Low-stock alert at (units)" type="number" value={f.lowStockThreshold} onChange={(e) => set('lowStockThreshold', e.target.value)} />
             <TextField label="Rack" value={f.rackLocation} onChange={(e) => set('rackLocation', e.target.value)} />
-            <TextField label="Category" value={f.category} onChange={(e) => set('category', e.target.value)} />
+            <Autocomplete
+              freeSolo
+              options={PHARMACY_CATEGORIES}
+              value={f.category}
+              onInputChange={(_, v) => set('category', v)}
+              renderInput={(p) => <TextField {...p} label="Category" />}
+            />
             <TextField label="Urdu name" value={f.urduName} onChange={(e) => set('urduName', e.target.value)} slotProps={{ htmlInput: { dir: 'auto' } }} />
           </Box>
           <FormControlLabel control={<Checkbox checked={f.prescriptionRequired} onChange={(e) => set('prescriptionRequired', e.target.checked)} />} label="Prescription required" />
@@ -122,25 +133,30 @@ function ProductDialog({ product, onClose }: { product: ProductView | null; onCl
   );
 }
 
-/** Batches of one medicine, with stock count correction and damage/expiry write-off. */
+/** Batches of one medicine: physical count, write-offs (damage, expiry, theft, store use…) and returns to the supplier. */
 function StockDialog({ product, onClose }: { product: ProductView; onClose: () => void }) {
   const qc = useQueryClient();
   const user = useSession();
+  const canAdjust = user.permissions.canStockAdjust;
+  const canWrite = user.permissions.canWriteOffDamage;
   const [batchId, setBatchId] = useState(product.batches[0]?._id ?? '');
-  const [kind, setKind] = useState<'adjust' | 'damage' | 'expired'>(product.batches.some((b) => b.expired) ? 'expired' : 'adjust');
+  const [kind, setKind] = useState<string>(product.batches.some((b) => b.expired) && canWrite ? 'expired' : canAdjust ? 'adjust' : 'damage');
   const [qty, setQty] = useState('');
   const [reason, setReason] = useState('');
+  const [supplierId, setSupplierId] = useState('');
+  const toSupplier = STOCK_OUT_REASONS.find((r) => r.value === kind)?.kind === 'supplier_return';
+  const suppliers = useQuery({ queryKey: ['suppliers'], queryFn: () => api<SupplierView[]>('/api/pharmacy/suppliers'), enabled: toSupplier });
   const save = useMutation({
-    mutationFn: () => api(`/api/pharmacy/products/${product._id}/adjust`, { body: { batchId, kind, quantity: Number(qty), reason } }),
+    mutationFn: () => api(`/api/pharmacy/products/${product._id}/adjust`, { body: { batchId, kind, quantity: Number(qty), reason, supplierId: toSupplier && supplierId ? supplierId : undefined } }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['products'] });
       void qc.invalidateQueries({ queryKey: ['pos-catalog'] });
-      showAppToast({ type: 'success', message: 'Stock updated' });
+      void qc.invalidateQueries({ queryKey: ['stock-summary'] });
+      void qc.invalidateQueries({ queryKey: ['suppliers'] });
+      showAppToast({ type: 'success', message: toSupplier ? 'Returned to supplier; their balance is reduced' : 'Stock updated' });
       onClose();
     },
   });
-  const canAdjust = user.permissions.canStockAdjust;
-  const canWrite = user.permissions.canWriteOffDamage;
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm" PaperProps={dialogPaperProps}>
       <FormDialogTitle title={`${product.name}: batches`} subtitle={`In stock ${product.stock} ${product.unit}${product.expiredStock ? ` · expired ${product.expiredStock}` : ''}`} />
@@ -174,14 +190,28 @@ function StockDialog({ product, onClose }: { product: ProductView; onClose: () =
                     </MenuItem>
                   ))}
                 </TextField>
-                <TextField select label="Action" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-                  {canAdjust && <MenuItem value="adjust">Correct count (counted)</MenuItem>}
-                  {canWrite && <MenuItem value="damage">Write off: damaged</MenuItem>}
-                  {canWrite && <MenuItem value="expired">Write off: expired</MenuItem>}
+                <TextField select label="Action" value={kind} onChange={(e) => setKind(e.target.value)}>
+                  {canAdjust && <MenuItem value="adjust">Physical count (set to counted)</MenuItem>}
+                  {canWrite &&
+                    STOCK_OUT_REASONS.map((r) => (
+                      <MenuItem key={r.value} value={r.value}>
+                        Stock out: {r.label}
+                      </MenuItem>
+                    ))}
                 </TextField>
                 <TextField label={kind === 'adjust' ? 'Counted' : 'Quantity'} type="number" value={qty} onChange={(e) => setQty(e.target.value)} />
               </Box>
-              <TextField label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+              {toSupplier && (
+                <TextField select label="Supplier taking it back" value={supplierId} onChange={(e) => setSupplierId(e.target.value)} helperText="Empty = the supplier this batch came from. Their balance goes down by the cost of this stock.">
+                  <MenuItem value="">Supplier of this batch</MenuItem>
+                  {(suppliers.data ?? []).map((s) => (
+                    <MenuItem key={s._id} value={s._id}>
+                      {s.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
+              <TextField label={kind === 'theft' ? 'What happened (required)' : 'Reason / note'} value={reason} onChange={(e) => setReason(e.target.value)} />
             </>
           )}
         </Stack>
@@ -210,6 +240,7 @@ export function MedicinesTab() {
   const [stockOf, setStockOf] = useState<ProductView | null>(null);
   const [deleting, setDeleting] = useState<ProductView | null>(null);
   const [reason, setReason] = useState('');
+  const [importing, setImporting] = useState(false);
   const { data = [], isLoading, isFetching, isError, error } = useQuery({
     queryKey: ['products', q, filter],
     queryFn: () => api<ProductView[]>(`/api/pharmacy/products?q=${encodeURIComponent(q)}&filter=${filter === 'all' ? '' : filter}`),
@@ -226,14 +257,23 @@ export function MedicinesTab() {
 
   return (
     <>
+      <StockSummaryStrip onFilter={setFilter} />
       <TablePageShell
         title="Medicines"
         subtitle={`Stock in this branch, oldest expiry first.${stockValue != null ? ` Stock value at cost: ${formatRs(stockValue)}.` : ''}`}
         fetching={isFetching && !isLoading}
         action={
-          <Button variant="contained" startIcon={<AddOutlinedIcon />} onClick={() => setEditing('new')} sx={{ borderRadius: 2, fontWeight: 700 }}>
-            Add medicine
-          </Button>
+          <Stack direction="row" spacing={1}>
+            <ExportMedicinesButton />
+            {user.permissions.canStockAdjust && (
+              <Button variant="outlined" startIcon={<FileUploadOutlinedIcon />} onClick={() => setImporting(true)} sx={{ borderRadius: 2, fontWeight: 700 }}>
+                Import CSV
+              </Button>
+            )}
+            <Button variant="contained" startIcon={<AddOutlinedIcon />} onClick={() => setEditing('new')} sx={{ borderRadius: 2, fontWeight: 700 }}>
+              Add medicine
+            </Button>
+          </Stack>
         }
         toolbar={
           <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap sx={{ width: '100%' }}>
@@ -326,6 +366,7 @@ export function MedicinesTab() {
       </TablePageShell>
       {editing && <ProductDialog product={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       {stockOf && <StockDialog product={stockOf} onClose={() => setStockOf(null)} />}
+      {importing && <ImportMedicinesDialog onClose={() => setImporting(false)} />}
       {deleting && (
         <Dialog open onClose={() => setDeleting(null)} fullWidth maxWidth="xs" PaperProps={dialogPaperProps}>
           <FormDialogTitle title={`Delete ${deleting.name}?`} subtitle="It disappears from sale and lists. Past sales keep it." />

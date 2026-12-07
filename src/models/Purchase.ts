@@ -32,6 +32,8 @@ const purchaseSchema = new Schema(
     lines: { type: [lineSchema], default: [] },
     subtotal: { type: Number, required: true },
     discount: { type: Number, default: 0 },
+    tax: { type: Number, default: 0 },
+    freight: { type: Number, default: 0 },
     total: { type: Number, required: true },
     paid: { type: Number, default: 0 },
     paidMethod: String,
@@ -72,6 +74,8 @@ export interface PurchaseDoc {
   lines: PurchaseLine[];
   subtotal: number;
   discount: number;
+  tax?: number;
+  freight?: number;
   total: number;
   paid: number;
   paidMethod?: string;
