@@ -38,10 +38,13 @@ export function BookAppointmentDialog({
   appointment,
   initial,
   onClose,
+  onSaved,
 }: {
   appointment?: AppointmentView | null;
   initial?: { doctorId?: string; date?: string; time?: string };
   onClose: () => void;
+  /** Called with the booked day, so the page can show it. */
+  onSaved?: (date: string) => void;
 }) {
   const qc = useQueryClient();
   const { data: doctors = [] } = useDoctors();
@@ -70,7 +73,9 @@ export function BookAppointmentDialog({
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['appointments'] });
       void qc.invalidateQueries({ queryKey: ['slots'] });
-      showAppToast({ type: 'success', message: appointment ? 'Appointment moved' : 'Appointment booked' });
+      const when = new Date(`${date}T12:00:00+05:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' });
+      showAppToast({ type: 'success', message: `${appointment ? 'Appointment moved' : 'Appointment booked'} · ${when} ${time}` });
+      onSaved?.(date);
       onClose();
     },
   });

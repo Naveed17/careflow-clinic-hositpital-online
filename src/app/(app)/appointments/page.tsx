@@ -24,6 +24,8 @@ import {
   Tab,
   Tabs,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   Typography,
 } from '@mui/material';
@@ -70,6 +72,8 @@ function AppointmentsPageInner() {
   const linked = useSearchParams().get('date');
   const [date, setDate] = useState(linked && /^\d{4}-\d{2}-\d{2}$/.test(linked) ? linked : today);
   const [doctorFilter, setDoctorFilter] = useState('ALL');
+  // "day" = week strip + one day; "upcoming" = every booking from today on, so nothing gets lost.
+  const [view, setView] = useState<'day' | 'upcoming'>('day');
   const [booking, setBooking] = useState<{ doctorId?: string; date?: string; time?: string } | null>(null);
   const [moving, setMoving] = useState<AppointmentView | null>(null);
   const [cancelling, setCancelling] = useState<AppointmentView | null>(null);
@@ -89,6 +93,18 @@ function AppointmentsPageInner() {
     refetchInterval: 30_000,
   });
   const all = weekQuery.data ?? [];
+  const upcomingQuery = useQuery({
+    queryKey: ['appointments', 'upcoming', today, doctorFilter],
+    queryFn: () => api<AppointmentView[]>(`/api/appointments?from=${today}&to=${addDays(today, 366)}&doctorId=${doctorFilter}`),
+    enabled: view === 'upcoming',
+    refetchInterval: 30_000,
+  });
+  const upcoming = (upcomingQuery.data ?? []).filter((a) => a.status !== 'cancelled');
+  const upcomingDays = [...new Set(upcoming.map((a) => a.date))];
+  const openDay = (d: string) => {
+    setDate(d);
+    setView('day');
+  };
   const dayRows = all.filter((a) => a.date === date);
   const slotsDoctor = doctorFilter !== 'ALL' ? doctorFilter : doctors.length === 1 ? doctors[0]._id : null;
   const slots = useQuery({
@@ -115,6 +131,85 @@ function AppointmentsPageInner() {
     }
   };
 
+  const renderRow = (a: AppointmentView) => {
+    const open = a.status === 'scheduled' || a.status === 'confirmed';
+    return (
+      <Box
+        key={a._id}
+        sx={{
+          p: 1.5,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1.75,
+          borderRadius: 1,
+          border: '1px solid',
+          borderColor: 'divider',
+          borderLeft: '4px solid',
+          borderLeftColor: a.status === 'confirmed' ? 'info.main' : a.status === 'checked_in' ? 'primary.main' : a.status === 'completed' ? 'success.main' : 'divider',
+          opacity: a.status === 'cancelled' || a.status === 'no_show' ? 0.55 : 1,
+        }}
+      >
+        <Box sx={{ width: 64, textAlign: 'center' }}>
+          <Typography fontWeight={900} fontSize={16}>
+            {a.time}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {a.durationMin} min
+          </Typography>
+        </Box>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography fontWeight={700} fontSize={14} noWrap>
+            {a.patientSnapshot.name}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
+            MR {a.patientSnapshot.mrNumber}
+            {a.patientSnapshot.phone ? ` · ${a.patientSnapshot.phone}` : ''} · {a.doctorName}
+            {a.reason ? ` · ${a.reason}` : ''}
+            {a.cancelReason ? ` · ${a.cancelReason}` : ''}
+          </Typography>
+        </Box>
+        <Chip size="small" label={APPOINTMENT_STATUS_LABEL[a.status]} color={APPOINTMENT_STATUS_COLOR[a.status]} sx={{ fontWeight: 700, borderRadius: 1, display: { xs: 'none', sm: 'inline-flex' } }} />
+        <Stack direction="row" gap={0.25}>
+          {a.status === 'scheduled' && (
+            <Tooltip title="Confirm (patient said yes)">
+              <IconButton size="small" color="info" onClick={() => status.mutate({ id: a._id, body: { status: 'confirmed' } })}>
+                <CheckOutlinedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
+          {open && a.date === today && canCheckIn && (
+            <Tooltip title="Check in: issue OPD token">
+              <IconButton size="small" color="primary" onClick={() => void startCheckIn(a)}>
+                <LoginOutlinedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
+          {open && (
+            <Tooltip title="Reschedule">
+              <IconButton size="small" onClick={() => setMoving(a)}>
+                <EventRepeatOutlinedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
+          {open && a.date <= today && (
+            <Tooltip title="Did not come">
+              <IconButton size="small" color="warning" onClick={() => status.mutate({ id: a._id, body: { status: 'no_show' } })}>
+                <PersonOffOutlinedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
+          {open && (
+            <Tooltip title="Cancel">
+              <IconButton size="small" color="error" onClick={() => { setCancelReason(''); setCancelling(a); }}>
+                <CloseOutlinedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
+        </Stack>
+      </Box>
+    );
+  };
+
   const softCard = { borderRadius: '20px', border: '1px solid', borderColor: 'divider', boxShadow: `0 4px 18px ${alpha(theme.palette.common.black, 0.04)}` } as const;
   const canCheckIn = user.modules.includes('tokens') && user.role !== 'doctor';
 
@@ -134,17 +229,25 @@ function AppointmentsPageInner() {
             </Typography>
           </Box>
           <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
-            <IconButton onClick={() => setDate(addDays(date, -7))} aria-label="Previous week" sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
-              <ChevronLeftIcon />
-            </IconButton>
-            <TextField type="date" size="small" value={date} onChange={(e) => setDate(e.target.value || today)} sx={{ width: 168 }} />
-            <IconButton onClick={() => setDate(addDays(date, 7))} aria-label="Next week" sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
-              <ChevronRightIcon />
-            </IconButton>
-            {date !== today && (
-              <Button onClick={() => setDate(today)} sx={{ borderRadius: 2 }}>
-                Today
-              </Button>
+            <ToggleButtonGroup exclusive size="small" value={view} onChange={(_, v) => v && setView(v)} sx={{ '& .MuiToggleButton-root': { textTransform: 'none', fontWeight: 700, px: 1.75, borderRadius: 2 } }}>
+              <ToggleButton value="day">By day</ToggleButton>
+              <ToggleButton value="upcoming">All upcoming</ToggleButton>
+            </ToggleButtonGroup>
+            {view === 'day' && (
+              <>
+                <IconButton onClick={() => setDate(addDays(date, -7))} aria-label="Previous week" sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
+                  <ChevronLeftIcon />
+                </IconButton>
+                <TextField type="date" size="small" value={date} onChange={(e) => setDate(e.target.value || today)} sx={{ width: 168 }} />
+                <IconButton onClick={() => setDate(addDays(date, 7))} aria-label="Next week" sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
+                  <ChevronRightIcon />
+                </IconButton>
+                {date !== today && (
+                  <Button onClick={() => setDate(today)} sx={{ borderRadius: 2 }}>
+                    Today
+                  </Button>
+                )}
+              </>
             )}
             {user.role !== 'doctor' && (
               <Button variant="contained" startIcon={<AddOutlinedIcon />} sx={{ borderRadius: 2, fontWeight: 700, px: 2.25, py: 1 }} onClick={() => setBooking({ doctorId: slotsDoctor ?? undefined, date })}>
@@ -155,40 +258,42 @@ function AppointmentsPageInner() {
         </Box>
 
         {/* Week strip */}
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 1 }}>
-          {week.map((d) => {
-            const count = all.filter((a) => a.date === d && a.status !== 'cancelled').length;
-            const active = d === date;
-            return (
-              <Paper
-                key={d}
-                elevation={0}
-                onClick={() => setDate(d)}
-                sx={{
-                  p: 1.25,
-                  textAlign: 'center',
-                  cursor: 'pointer',
-                  borderRadius: '16px',
-                  border: '1px solid',
-                  borderColor: active ? 'primary.main' : 'divider',
-                  bgcolor: active ? 'primary.main' : d === today ? alpha(theme.palette.primary.main, 0.06) : 'background.paper',
-                  color: active ? 'primary.contrastText' : 'text.primary',
-                  transition: 'all .15s',
-                }}
-              >
-                <Typography variant="caption" fontWeight={700} sx={{ opacity: 0.8 }}>
-                  {dayLabel(d, { weekday: 'short' })}
-                </Typography>
-                <Typography fontWeight={900} fontSize={20} lineHeight={1.2}>
-                  {dayLabel(d, { day: 'numeric' })}
-                </Typography>
-                <Typography variant="caption" fontWeight={700} sx={{ opacity: count ? 1 : 0.5 }}>
-                  {count ? `${count} booked` : '—'}
-                </Typography>
-              </Paper>
-            );
-          })}
-        </Box>
+        {view === 'day' && (
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 1 }}>
+            {week.map((d) => {
+              const count = all.filter((a) => a.date === d && a.status !== 'cancelled').length;
+              const active = d === date;
+              return (
+                <Paper
+                  key={d}
+                  elevation={0}
+                  onClick={() => setDate(d)}
+                  sx={{
+                    p: 1.25,
+                    textAlign: 'center',
+                    cursor: 'pointer',
+                    borderRadius: '16px',
+                    border: '1px solid',
+                    borderColor: active ? 'primary.main' : 'divider',
+                    bgcolor: active ? 'primary.main' : d === today ? alpha(theme.palette.primary.main, 0.06) : 'background.paper',
+                    color: active ? 'primary.contrastText' : 'text.primary',
+                    transition: 'all .15s',
+                  }}
+                >
+                  <Typography variant="caption" fontWeight={700} sx={{ opacity: 0.8 }}>
+                    {dayLabel(d, { weekday: 'short' })}
+                  </Typography>
+                  <Typography fontWeight={900} fontSize={20} lineHeight={1.2}>
+                    {dayLabel(d, { day: 'numeric' })}
+                  </Typography>
+                  <Typography variant="caption" fontWeight={700} sx={{ opacity: count ? 1 : 0.5 }}>
+                    {count ? `${count} booked` : '—'}
+                  </Typography>
+                </Paper>
+              );
+            })}
+          </Box>
+        )}
 
         {user.role !== 'doctor' && doctors.length > 0 && (
           <Paper elevation={0} sx={{ ...softCard, p: '4px', pl: '16px', borderRadius: 999, overflow: 'hidden' }}>
@@ -220,152 +325,111 @@ function AppointmentsPageInner() {
           </Paper>
         )}
 
-        <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', lg: slotsDoctor ? 'minmax(0, 1fr) 320px' : '1fr' }, alignItems: 'start' }}>
-          {/* Day list */}
+        {view === 'upcoming' && (
           <Paper elevation={0} sx={{ p: 2.25, ...softCard }}>
             <Typography fontWeight={800} fontSize={16}>
-              {dayLabel(date, { weekday: 'long', day: 'numeric', month: 'long' })}
+              All upcoming appointments
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              {dayRows.length} appointment{dayRows.length === 1 ? '' : 's'}
+              {upcoming.length} booked from today on{upcomingDays.length ? ` · ${upcomingDays.length} day${upcomingDays.length === 1 ? '' : 's'}` : ''}. Click a day to open it.
             </Typography>
-            {weekQuery.isError && <Alert severity="error" sx={{ mt: 1.5 }}>{errorMessage(weekQuery.error)}</Alert>}
-            {weekQuery.isLoading ? (
+            {upcomingQuery.isError && <Alert severity="error" sx={{ mt: 1.5 }}>{errorMessage(upcomingQuery.error)}</Alert>}
+            {upcomingQuery.isLoading ? (
               <ListCardsSkeleton count={4} />
-            ) : dayRows.length === 0 ? (
+            ) : upcoming.length === 0 ? (
               <Box sx={{ py: 5, textAlign: 'center' }}>
-                <Box sx={{ width: 64, height: 64, borderRadius: '18px', mx: 'auto', mb: 1.5, display: 'grid', placeItems: 'center', bgcolor: alpha(theme.palette.primary.main, 0.08), color: 'primary.main' }}>
-                  <CalendarMonthOutlinedIcon sx={{ fontSize: 30 }} />
-                </Box>
-                <Typography fontWeight={700}>No appointments</Typography>
+                <Typography fontWeight={700}>No upcoming appointments</Typography>
                 <Typography variant="body2" color="text.secondary">
-                  {slotsDoctor ? 'Pick a free slot on the right to book.' : 'Use Book to add one.'}
+                  Use Book to add one.
                 </Typography>
               </Box>
             ) : (
-              <Stack spacing={1} sx={{ mt: 1.75 }}>
-                {dayRows.map((a) => {
-                  const open = a.status === 'scheduled' || a.status === 'confirmed';
-                  return (
-                    <Box
-                      key={a._id}
-                      sx={{
-                        p: 1.5,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 1.75,
-                        borderRadius: 1,
-                        border: '1px solid',
-                        borderColor: 'divider',
-                        borderLeft: '4px solid',
-                        borderLeftColor: a.status === 'confirmed' ? 'info.main' : a.status === 'checked_in' ? 'primary.main' : a.status === 'completed' ? 'success.main' : 'divider',
-                        opacity: a.status === 'cancelled' || a.status === 'no_show' ? 0.55 : 1,
-                      }}
-                    >
-                      <Box sx={{ width: 64, textAlign: 'center' }}>
-                        <Typography fontWeight={900} fontSize={16}>
-                          {a.time}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {a.durationMin} min
-                        </Typography>
-                      </Box>
-                      <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography fontWeight={700} fontSize={14} noWrap>
-                          {a.patientSnapshot.name}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
-                          MR {a.patientSnapshot.mrNumber}
-                          {a.patientSnapshot.phone ? ` · ${a.patientSnapshot.phone}` : ''} · {a.doctorName}
-                          {a.reason ? ` · ${a.reason}` : ''}
-                          {a.cancelReason ? ` · ${a.cancelReason}` : ''}
-                        </Typography>
-                      </Box>
-                      <Chip size="small" label={APPOINTMENT_STATUS_LABEL[a.status]} color={APPOINTMENT_STATUS_COLOR[a.status]} sx={{ fontWeight: 700, borderRadius: 1, display: { xs: 'none', sm: 'inline-flex' } }} />
-                      <Stack direction="row" gap={0.25}>
-                        {a.status === 'scheduled' && (
-                          <Tooltip title="Confirm (patient said yes)">
-                            <IconButton size="small" color="info" onClick={() => status.mutate({ id: a._id, body: { status: 'confirmed' } })}>
-                              <CheckOutlinedIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        )}
-                        {open && a.date === today && canCheckIn && (
-                          <Tooltip title="Check in: issue OPD token">
-                            <IconButton size="small" color="primary" onClick={() => void startCheckIn(a)}>
-                              <LoginOutlinedIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        )}
-                        {open && (
-                          <Tooltip title="Reschedule">
-                            <IconButton size="small" onClick={() => setMoving(a)}>
-                              <EventRepeatOutlinedIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        )}
-                        {open && a.date <= today && (
-                          <Tooltip title="Did not come">
-                            <IconButton size="small" color="warning" onClick={() => status.mutate({ id: a._id, body: { status: 'no_show' } })}>
-                              <PersonOffOutlinedIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        )}
-                        {open && (
-                          <Tooltip title="Cancel">
-                            <IconButton size="small" color="error" onClick={() => { setCancelReason(''); setCancelling(a); }}>
-                              <CloseOutlinedIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        )}
-                      </Stack>
-                    </Box>
-                  );
-                })}
+              <Stack spacing={2} sx={{ mt: 1.75 }}>
+                {upcomingDays.map((d) => (
+                  <Box key={d}>
+                    <Button onClick={() => openDay(d)} sx={{ px: 0.5, mb: 0.75, fontWeight: 800, textTransform: 'none', fontSize: 14 }}>
+                      {d === today ? 'Today · ' : d === addDays(today, 1) ? 'Tomorrow · ' : ''}
+                      {dayLabel(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                    </Button>
+                    <Stack spacing={1}>{upcoming.filter((a) => a.date === d).map((a) => renderRow(a))}</Stack>
+                  </Box>
+                ))}
               </Stack>
             )}
           </Paper>
+        )}
 
-          {/* Slots of the selected doctor */}
-          {slotsDoctor && (
+        {view === 'day' && (
+          <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', lg: slotsDoctor ? 'minmax(0, 1fr) 320px' : '1fr' }, alignItems: 'start' }}>
+            {/* Day list */}
             <Paper elevation={0} sx={{ p: 2.25, ...softCard }}>
-              <Typography fontWeight={800} fontSize={15}>
-                {doctors.find((d) => d._id === slotsDoctor)?.name} · slots
+              <Typography fontWeight={800} fontSize={16}>
+                {dayLabel(date, { weekday: 'long', day: 'numeric', month: 'long' })}
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                Tap a free slot to book
+                {dayRows.length} appointment{dayRows.length === 1 ? '' : 's'}
               </Typography>
-              {slots.data && !slots.data.sits ? (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-                  Does not sit on this day.
-                </Typography>
-              ) : (
-                <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 0.75, mt: 1.5, maxHeight: 520, overflowY: 'auto' }}>
-                  {(slots.data?.slots ?? []).map((s) => (
-                    <Tooltip key={s.time} title={s.patient ?? (s.past ? 'Passed' : 'Free')}>
-                      <span>
-                        <Button
-                          fullWidth
-                          size="small"
-                          disabled={!s.free || s.past || user.role === 'doctor'}
-                          variant={s.free ? 'outlined' : 'contained'}
-                          onClick={() => setBooking({ doctorId: slotsDoctor, date, time: s.time })}
-                          sx={{ borderRadius: 1.5, fontWeight: 700, minWidth: 0 }}
-                        >
-                          {s.time}
-                        </Button>
-                      </span>
-                    </Tooltip>
-                  ))}
+              {weekQuery.isError && <Alert severity="error" sx={{ mt: 1.5 }}>{errorMessage(weekQuery.error)}</Alert>}
+              {weekQuery.isLoading ? (
+                <ListCardsSkeleton count={4} />
+              ) : dayRows.length === 0 ? (
+                <Box sx={{ py: 5, textAlign: 'center' }}>
+                  <Box sx={{ width: 64, height: 64, borderRadius: '18px', mx: 'auto', mb: 1.5, display: 'grid', placeItems: 'center', bgcolor: alpha(theme.palette.primary.main, 0.08), color: 'primary.main' }}>
+                    <CalendarMonthOutlinedIcon sx={{ fontSize: 30 }} />
+                  </Box>
+                  <Typography fontWeight={700}>No appointments</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {slotsDoctor ? 'Pick a free slot on the right to book.' : 'Use Book to add one.'}
+                  </Typography>
                 </Box>
+              ) : (
+                <Stack spacing={1} sx={{ mt: 1.75 }}>
+                  {dayRows.map((a) => renderRow(a))}
+                </Stack>
               )}
             </Paper>
-          )}
-        </Box>
+
+            {/* Slots of the selected doctor */}
+            {slotsDoctor && (
+              <Paper elevation={0} sx={{ p: 2.25, ...softCard }}>
+                <Typography fontWeight={800} fontSize={15}>
+                  {doctors.find((d) => d._id === slotsDoctor)?.name} · slots
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Tap a free slot to book
+                </Typography>
+                {slots.data && !slots.data.sits ? (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+                    Does not sit on this day.
+                  </Typography>
+                ) : (
+                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 0.75, mt: 1.5, maxHeight: 520, overflowY: 'auto' }}>
+                    {(slots.data?.slots ?? []).map((s) => (
+                      <Tooltip key={s.time} title={s.patient ?? (s.past ? 'Passed' : 'Free')}>
+                        <span>
+                          <Button
+                            fullWidth
+                            size="small"
+                            disabled={!s.free || s.past || user.role === 'doctor'}
+                            variant={s.free ? 'outlined' : 'contained'}
+                            onClick={() => setBooking({ doctorId: slotsDoctor, date, time: s.time })}
+                            sx={{ borderRadius: 1.5, fontWeight: 700, minWidth: 0 }}
+                          >
+                            {s.time}
+                          </Button>
+                        </span>
+                      </Tooltip>
+                    ))}
+                  </Box>
+                )}
+              </Paper>
+            )}
+          </Box>
+        )}
       </Stack>
 
-      {booking && <BookAppointmentDialog initial={booking} onClose={() => setBooking(null)} />}
-      {moving && <BookAppointmentDialog appointment={moving} onClose={() => setMoving(null)} />}
+      {booking && <BookAppointmentDialog initial={booking} onClose={() => setBooking(null)} onSaved={(d) => view === 'day' && setDate(d)} />}
+      {moving && <BookAppointmentDialog appointment={moving} onClose={() => setMoving(null)} onSaved={(d) => view === 'day' && setDate(d)} />}
 
       {cancelling && (
         <Dialog open onClose={() => setCancelling(null)} fullWidth maxWidth="xs" PaperProps={dialogPaperProps}>
