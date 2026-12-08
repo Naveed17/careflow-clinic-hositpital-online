@@ -104,7 +104,7 @@ function invoiceHtml(inv: Invoice, t: Detail['tenant']): string {
   .r { text-align: right; } .tot td { font-weight: 700; font-size: 15px; border-bottom: 2px solid #000; } .stamp { display: inline-block; border: 3px solid #000; padding: 2mm 5mm; font-weight: 800; letter-spacing: 2px; }
   .sm { font-size: 11px; color: #333; }
 </style></head><body>
-  <table><tr><td style="border:0"><h1>Carefellow</h1><div class="sm">Codegater · carefellow.pk</div></td><td class="r" style="border:0"><div class="stamp">${stamp}</div><div><b>${esc(inv.invoiceNumber)}</b></div><div class="sm">Issued ${esc(dateOnly(inv.createdAt))}</div></td></tr></table>
+  <table><tr><td style="border:0"><h1>CareFlow</h1><div class="sm">Codegater · carefellow.pk</div></td><td class="r" style="border:0"><div class="stamp">${stamp}</div><div><b>${esc(inv.invoiceNumber)}</b></div><div class="sm">Issued ${esc(dateOnly(inv.createdAt))}</div></td></tr></table>
   <br><div><b>Bill to:</b> ${esc(t.name)} (${esc(BUSINESS_TYPE_LABEL[t.type])})<br><span class="sm">${esc(t.address)} ${esc(t.phone)}</span></div><br>
   <table><thead><tr><th>Description</th><th class="r">Amount</th></tr></thead><tbody>${rows}
   <tr><td>Subscription period ${esc(dateOnly(inv.periodFrom))} → ${esc(dateOnly(inv.periodTo))}</td><td class="r">${formatRs(inv.periodAmount)}</td></tr>
@@ -120,7 +120,7 @@ function whatsappLink(inv: Invoice, t: Detail['tenant']): string | null {
   const digits = (t.phone ?? '').replace(/\D/g, '');
   if (digits.length < 10) return null;
   const phone = digits.startsWith('0') ? `92${digits.slice(1)}` : digits;
-  const text = `Carefellow invoice ${inv.invoiceNumber} for ${t.name}: ${formatRs(inv.totalDue)} ${inv.status === 'due' ? `due by ${inv.payBy}` : `(${inv.status.replace('_', ' ')})`}. Thank you.`;
+  const text = `CareFlow invoice ${inv.invoiceNumber} for ${t.name}: ${formatRs(inv.totalDue)} ${inv.status === 'due' ? `due by ${inv.payBy}` : `(${inv.status.replace('_', ' ')})`}. Thank you.`;
   return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 }
 

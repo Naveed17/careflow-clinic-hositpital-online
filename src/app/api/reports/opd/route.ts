@@ -3,6 +3,8 @@ import { Token } from '@/models/Token';
 import { Doctor } from '@/models/Doctor';
 import { Department } from '@/models/Department';
 import { CashTransaction } from '@/models/CashTransaction';
+import { Service } from '@/models/Service';
+import { DoctorEarning } from '@/models/DoctorEarning';
 import { lineNet, lineRefunded, tokenTotals, padToken } from '@/lib/opd';
 import { pkDate, pkDayRange } from '@/lib/tz';
 
@@ -24,7 +26,10 @@ export const GET = withApi({ module: 'tokens', permission: 'canViewReports' }, a
   const tokens = await Token.find({ businessId: ctx.businessId, branchId: ctx.branchId, date: { $gte: from, $lte: to } })
     .sort({ date: 1, tokenNumber: 1 })
     .lean();
-  const doctorIds = [...new Set(tokens.flatMap((t) => [t.doctorId, ...t.charges.map((c) => c.doctorId)]).filter(Boolean).map(String))];
+  const doctorIds = [...new Set(tokens.flatMap((t) => [t.doctorId, t.orderedByDoctorId, ...t.charges.map((c) => c.doctorId)]).filter(Boolean).map(String))];
+  // Lab / X-Ray tests, to credit each one to the doctor who referred it.
+  const svcIds = [...new Set(tokens.flatMap((t) => t.charges.map((c) => c.serviceId)).filter(Boolean).map(String))];
+  const svcCat = new Map((await Service.find({ _id: { $in: svcIds }, businessId: ctx.businessId }).select('category').lean()).map((s) => [String(s._id), s.category]));
   const deptIds = [...new Set(tokens.map((t) => t.departmentId).filter(Boolean).map(String))];
   const [doctors, depts] = await Promise.all([
     Doctor.find({ _id: { $in: doctorIds } }).select('name').lean(),
@@ -41,6 +46,8 @@ export const GET = withApi({ module: 'tokens', permission: 'canViewReports' }, a
   const byDept = new Map<string, Row>();
   const byService = new Map<string, { name: string; count: number; amount: number }>();
   const referrals = new Map<string, number>();
+  type RefRow = { name: string; patients: number; lab: number; xray: number; amount: number; share: number };
+  const testRefs = new Map<string, RefRow>();
   const claims: { date: string; token: string; patient: string; mr: number; cnic?: string; region?: string; scheme?: string; doctor: string; amount: number }[] = [];
 
   for (const t of tokens) {
@@ -81,6 +88,20 @@ export const GET = withApi({ module: 'tokens', permission: 'canViewReports' }, a
     byDoctor.set(dKey, doc);
     byDept.set(depKey, dep);
     if (t.referredBy) referrals.set(t.referredBy, (referrals.get(t.referredBy) ?? 0) + 1);
+    // Referred tests: "Ordered by" on test / X-Ray tokens, else the consulting doctor who added them.
+    const refId = t.orderedByDoctorId ?? t.doctorId;
+    const diagLines = t.charges.filter((c) => c.kind === 'service' && c.serviceId && ['lab', 'radiology'].includes(svcCat.get(String(c.serviceId)) ?? ''));
+    if (diagLines.length) {
+      const k = refId ? String(refId) : 'none';
+      const r = testRefs.get(k) ?? { name: refId ? (docName.get(k) ?? 'Doctor') : 'No doctor (walk-in)', patients: 0, lab: 0, xray: 0, amount: 0, share: 0 };
+      r.patients += 1;
+      for (const c of diagLines) {
+        if (svcCat.get(String(c.serviceId)) === 'radiology') r.xray += 1;
+        else r.lab += 1;
+        r.amount += lineNet(c) - lineRefunded(c);
+      }
+      testRefs.set(k, r);
+    }
     if (t.payer?.type === 'govt_card') {
       summary.govtTokens += 1;
       claims.push({
@@ -110,6 +131,16 @@ export const GET = withApi({ module: 'tokens', permission: 'canViewReports' }, a
     out: ledger.filter((l) => l._id.method === m && l._id.direction === 'out').reduce((s, l) => s + l.amount, 0),
   }));
 
+  // Referral share booked on these tokens (Doctor Payouts → category "Referred tests").
+  const shares = await DoctorEarning.aggregate<{ _id: unknown; total: number }>([
+    { $match: { businessId: ctx.businessId, category: 'referral', sourceType: 'token', sourceId: { $in: tokens.map((t) => t._id) } } },
+    { $group: { _id: '$doctorId', total: { $sum: '$amount' } } },
+  ]);
+  for (const sh of shares) {
+    const r = testRefs.get(String(sh._id));
+    if (r) r.share += sh.total;
+  }
+
   const sortTotal = <T extends { total?: number; amount?: number }>(a: T, b: T) => (b.total ?? b.amount ?? 0) - (a.total ?? a.amount ?? 0);
   return {
     from,
@@ -120,6 +151,7 @@ export const GET = withApi({ module: 'tokens', permission: 'canViewReports' }, a
     byDoctor: [...byDoctor.values()].sort(sortTotal),
     byDepartment: [...byDept.values()].sort(sortTotal),
     byService: [...byService.values()].sort(sortTotal),
+    testReferrals: [...testRefs.values()].sort((a, b) => b.amount - a.amount),
     referrals: [...referrals.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
     claims,
   };

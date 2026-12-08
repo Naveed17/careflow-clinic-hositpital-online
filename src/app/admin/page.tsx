@@ -18,7 +18,7 @@ export default async function AdminPage() {
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
         <Box>
           <Typography variant="h5" fontWeight={900}>
-            Carefellow Super Admin
+            CareFlow Super Admin
           </Typography>
           <Typography color="text.secondary">Hospitals, clinics and medical stores</Typography>
         </Box>

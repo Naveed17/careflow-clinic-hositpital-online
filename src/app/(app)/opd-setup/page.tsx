@@ -41,7 +41,7 @@ import { showAppToast } from '@/components/AppToast';
 import { api, errorMessage } from '@/lib/api-client';
 import type { DepartmentView, DoctorView, ServiceView } from '@/lib/client-types';
 import { formatRs } from '@/lib/money';
-import { REGION_LABEL } from '@/lib/opd';
+import { REGION_LABEL, looksLikeXray } from '@/lib/opd';
 import { COMMISSION_CATEGORIES, COMMISSION_CATEGORY_LABEL, type CommissionCategory } from '@/lib/commission';
 import { useDepartments, useDoctors, useServices } from '@/features/opd/queries';
 import { useSession } from '@/app/_providers/SessionContext';
@@ -64,6 +64,7 @@ function DoctorDialog({ doctor, departments, onClose }: { doctor: DoctorView | n
     room: doctor?.room ?? '',
     consultationFee: String(doctor?.consultationFee ?? ''),
     isOwner: doctor?.isOwner ?? false,
+    shareOnly: doctor?.shareOnly ?? false,
     isActive: doctor?.isActive ?? true,
   });
   const [rules, setRules] = useState<Record<CommissionCategory, { type: 'percent' | 'fixed'; value: string }>>(() =>
@@ -142,6 +143,10 @@ function DoctorDialog({ doctor, departments, onClose }: { doctor: DoctorView | n
             </Stack>
           </Box>
           <FormControlLabel control={<Checkbox checked={form.isOwner} onChange={(e) => set('isOwner', e.target.checked)} />} label="Owner doctor (earns no commission share)" />
+          <FormControlLabel
+            control={<Checkbox checked={form.shareOnly} onChange={(e) => set('shareOnly', e.target.checked)} />}
+            label="Share partner only, e.g. X-Ray operator (earns test share, not shown as an OPD doctor)"
+          />
           {!form.isOwner && (
             <Box>
               <Typography variant="caption" color="text.secondary" fontWeight={700}>
@@ -272,16 +277,23 @@ function ServiceDialog({ service, doctors, onClose }: { service: ServiceView | n
           {mutation.isError && <Alert severity="error">{errorMessage(mutation.error)}</Alert>}
           <TextField label="Name" autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="CBC, X-Ray Chest, ECG…" />
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: '1fr 1fr' }}>
-            <TextField select label="Type" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as ServiceView['category'] })}>
+            <TextField
+              select
+              label="Type"
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value as ServiceView['category'] })}
+              error={looksLikeXray(form.name) && form.category !== 'radiology'}
+              helperText={looksLikeXray(form.name) && form.category !== 'radiology' ? 'Pick X-Ray / Radiology so it shows on the X-Ray page' : undefined}
+            >
               <MenuItem value="lab">Lab test</MenuItem>
-              <MenuItem value="radiology">Radiology</MenuItem>
+              <MenuItem value="radiology">X-Ray / Radiology</MenuItem>
               <MenuItem value="procedure">Procedure</MenuItem>
               <MenuItem value="other">Other</MenuItem>
             </TextField>
             <TextField label="Price (Rs)" type="number" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
           </Box>
           <TextField label="Short name (optional)" value={form.shortName} onChange={(e) => setForm({ ...form, shortName: e.target.value })} />
-          <TextField select label="Earning doctor (optional)" value={form.earningDoctorId} onChange={(e) => setForm({ ...form, earningDoctorId: e.target.value })} helperText="e.g. the radiologist who reports X-Rays">
+          <TextField select label="Share goes to (optional)" value={form.earningDoctorId} onChange={(e) => setForm({ ...form, earningDoctorId: e.target.value })} helperText="Who performs it, e.g. X-Ray staff or radiologist. The referring doctor's share is set on the doctor (Referred tests).">
             <MenuItem value="">None</MenuItem>
             {doctors.map((d) => (
               <MenuItem key={d._id} value={d._id}>
@@ -395,6 +407,7 @@ export default function DoctorsPage() {
                             <Box>
                               <Typography component="div" fontWeight={700} fontSize={14}>
                                 {d.name} {d.isOwner && <Chip label="Owner" size="small" sx={{ ml: 0.5, height: 18, fontSize: 10 }} />}
+                                {d.shareOnly && <Chip label="Share only" size="small" color="info" variant="outlined" sx={{ ml: 0.5, height: 18, fontSize: 10 }} />}
                               </Typography>
                               <Typography variant="caption" color="text.secondary">
                                 {[d.qualification, d.specialization, d.pmdcNumber && `PMDC ${d.pmdcNumber}`].filter(Boolean).join(' · ') || '—'}
@@ -482,7 +495,7 @@ export default function DoctorsPage() {
                   {(services.data ?? []).map((s) => (
                     <TableRow key={s._id} sx={{ ...tableSx.row, opacity: s.isActive ? 1 : 0.5 }}>
                       <TableCell sx={{ fontWeight: 700 }}>{s.name}</TableCell>
-                      <TableCell sx={{ textTransform: 'capitalize' }}>{s.category}</TableCell>
+                      <TableCell sx={{ textTransform: 'capitalize' }}>{s.category === 'radiology' ? 'X-Ray / Radiology' : s.category}</TableCell>
                       <TableCell align="right" sx={{ fontWeight: 700 }}>
                         {formatRs(s.price)}
                       </TableCell>

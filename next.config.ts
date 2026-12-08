@@ -7,6 +7,19 @@ const nextConfig: NextConfig = {
   // Mongoose must run as a normal Node package on the server.
   serverExternalPackages: ['mongoose'],
   // The Doctors page became OPD Setup (doctors, departments, tests); old links still work.
+  // The service worker must never be cached by the browser, or updates would not reach installed apps.
+  async headers() {
+    return [
+      {
+        source: '/sw.js',
+        headers: [
+          { key: 'Content-Type', value: 'application/javascript; charset=utf-8' },
+          { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
+          { key: 'Service-Worker-Allowed', value: '/' },
+        ],
+      },
+    ];
+  },
   async redirects() {
     return [{ source: '/doctors', destination: '/opd-setup', permanent: true }];
   },

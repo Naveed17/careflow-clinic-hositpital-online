@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#166534">
+<title>No internet · CareFlow</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 15px/1.5 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif; color: #14532d; background: #f0fdf4; }
+  main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; gap: 10px; }
+  img { width: 96px; height: 96px; }
+  h1 { margin: 8px 0 0; font-size: 22px; }
+  p { margin: 0; color: #3f6212; max-width: 360px; }
+  button { margin-top: 12px; border: 0; border-radius: 10px; background: #166534; color: #fff; font: 600 15px inherit; padding: 10px 22px; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <img src="/icons/icon-192.png" alt="CareFlow">
+  <h1>No internet connection</h1>
+  <p>CareFlow needs the internet to load patient records. Check the Wi-Fi or cable, then try again.</p>
+  <button onclick="location.reload()">Try again</button>
+</main>
+<script>window.addEventListener('online', () => location.reload());</script>
+</body>
+</html>

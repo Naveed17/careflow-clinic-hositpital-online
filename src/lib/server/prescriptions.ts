@@ -6,11 +6,13 @@ import { writeAudit } from './audit';
 import { addCharge, loadToken, serializeTokens } from './opd';
 import { Prescription } from '@/models/Prescription';
 import { PrescriptionTemplate } from '@/models/PrescriptionTemplate';
+import { Product } from '@/models/Product';
 import { Patient } from '@/models/Patient';
 import { Doctor } from '@/models/Doctor';
 import { Token } from '@/models/Token';
 import { Service } from '@/models/Service';
 import { DiagnosticOrder } from '@/models/DiagnosticOrder';
+import { Procedure } from '@/models/Procedure';
 import { pkDate } from '@/lib/tz';
 import { urduFor } from '@/lib/rx';
 
@@ -91,15 +93,17 @@ export async function consultation(ctx: ApiContext, tokenId: string) {
   if (ctx.user.role === 'doctor' && doctorId && !doctorId.equals(token.doctorId)) {
     throw new ApiError(403, 'This patient is in another doctor’s queue.');
   }
-  const [patient, prescription, history, doctor, labs] = await Promise.all([
+  const [patient, prescription, history, doctor, labs, otCases] = await Promise.all([
     Patient.findById(token.patientId).lean(),
     Prescription.findOne({ businessId: ctx.businessId, tokenId: token._id }).lean(),
     Prescription.find({ businessId: ctx.businessId, patientId: token.patientId, tokenId: { $ne: token._id } }).sort({ createdAt: -1 }).limit(5).lean(),
     Doctor.findById(token.doctorId).lean(),
     DiagnosticOrder.find({ businessId: ctx.businessId, patientId: token.patientId, status: 'ready' }).sort({ reportedAt: -1 }).limit(10).lean(),
+    // Advised / booked OT for this patient (any doctor), so nobody advises it twice.
+    Procedure.find({ businessId: ctx.businessId, patientId: token.patientId, status: { $in: ['requested', 'booked'] } }).sort({ createdAt: -1 }).limit(10).lean(),
   ]);
   const [tokenView] = await serializeTokens(ctx, [token]);
-  return { token: tokenView, patient, prescription, history, doctor, labs };
+  return { token: tokenView, patient, prescription, history, doctor, labs, otCases };
 }
 
 export async function savePrescription(ctx: ApiContext, tokenId: string, input: z.infer<typeof prescriptionInput>) {
@@ -164,6 +168,15 @@ export const templateInput = z.object({
   advice: text(1000),
   medicines: z.array(medicine).min(1).max(30),
 });
+
+/**
+ * Every medicine in the pharmacy list, for the prescription name picker.
+ * Stock is ignored on purpose: the doctor prescribes, the patient may buy outside.
+ */
+export async function listMedicineNames(ctx: ApiContext) {
+  const rows = await Product.find({ businessId: ctx.businessId, isDeleted: false }).select('name genericName form urduName').sort({ name: 1 }).lean();
+  return rows.map((r) => ({ name: r.name, genericName: r.genericName ?? '', form: r.form, urduName: r.urduName ?? '' }));
+}
 
 export async function listTemplates(ctx: ApiContext, doctorParam?: string | null) {
   const doctorId = await currentDoctorId(ctx, doctorParam);

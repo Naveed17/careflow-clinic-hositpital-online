@@ -32,6 +32,8 @@ const doctorSchema = new Schema(
     consultationFee: { type: Number, default: 0, min: 0 },
     /** Owner doctors earn no commission share (handover 6.11). */
     isOwner: { type: Boolean, default: false },
+    /** Share partner only (e.g. X-Ray operator): earns test shares, never shown as an OPD / IPD doctor. */
+    shareOnly: { type: Boolean, default: false },
     avatar: String,
     signatureUrl: String,
     schedule: { type: [scheduleSchema], default: [] },
@@ -57,6 +59,7 @@ export interface DoctorDoc {
   room?: string;
   consultationFee: number;
   isOwner: boolean;
+  shareOnly?: boolean;
   avatar?: string;
   signatureUrl?: string;
   schedule: { dayOfWeek: number; startTime: string; endTime: string }[];

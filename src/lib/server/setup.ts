@@ -6,6 +6,8 @@ import { ApiError, type ApiContext } from './api';
 import { writeAudit } from './audit';
 import { Department, GOVT_CARD_REGIONS } from '@/models/Department';
 import { Doctor } from '@/models/Doctor';
+import { ensureXrayProfile } from './xrayProfile';
+import { looksLikeXray } from '@/lib/opd';
 import { Service, SERVICE_CATEGORIES } from '@/models/Service';
 import { COMMISSION_CATEGORIES } from '@/lib/commission';
 
@@ -71,6 +73,7 @@ export const doctorSchema = z.object({
   room: opt(30),
   consultationFee: z.coerce.number().min(0).max(1_000_000),
   isOwner: z.boolean().default(false),
+  shareOnly: z.boolean().default(false),
   userId: oid.optional(),
   schedule: z
     .array(z.object({ dayOfWeek: z.number().int().min(0).max(6), startTime: z.string().regex(timeRx), endTime: z.string().regex(timeRx) }))
@@ -99,6 +102,8 @@ export async function saveDoctor(ctx: ApiContext, input: z.infer<typeof doctorSc
     ? await Doctor.findOneAndUpdate({ _id: id, businessId: ctx.businessId }, data, { new: true })
     : await Doctor.create({ businessId: ctx.businessId, ...data });
   if (!doc) throw new ApiError(404, 'Doctor not found.');
+  // One login ↔ one profile: linking a login here unlinks it from any other record.
+  if (input.userId) await Doctor.updateMany({ businessId: ctx.businessId, userId: input.userId, _id: { $ne: doc._id } }, { $unset: { userId: 1 } });
   await writeAudit(ctx, {
     action: id ? 'doctor.update' : 'doctor.create',
     entity: 'Doctor',
@@ -118,7 +123,8 @@ export const serviceSchema = z.object({
   category: z.enum(SERVICE_CATEGORIES).default('other'),
   departmentId: oid.optional(),
   price: z.coerce.number().min(0).max(1_000_000),
-  earningDoctorId: oid.optional(),
+  /** null clears it (no one earns a share on this test). */
+  earningDoctorId: oid.nullable().optional(),
   // Lab fields are optional: a save that leaves them out keeps what is stored.
   reportFormat: z.enum(['numeric', 'narrative']).optional(),
   specimen: opt(80),
@@ -170,8 +176,40 @@ export const serviceSchema = z.object({
 });
 
 export async function saveService(ctx: ApiContext, input: z.infer<typeof serviceSchema>, id?: string) {
-  requireSetupRole(ctx);
-  const data = Object.fromEntries(Object.entries({ ...input, price: Math.round(input.price) }).filter(([, v]) => v !== undefined));
+  let raw: Record<string, unknown> = { ...input, price: Math.round(input.price) };
+  if (ctx.user.role === 'radiology_tech') {
+    // X-Ray technician may add / edit X-Ray tests only, and never decides who earns the share.
+    if (input.category !== 'radiology') throw new ApiError(403, 'You can only add X-Ray tests.');
+    if (id) {
+      // X-Ray tests, or an X-Ray saved under another type in OPD Setup (moving it to X-Ray avoids a duplicate).
+      const cur = await Service.findOne({ _id: id, businessId: ctx.businessId }).select('category name earningDoctorId').lean();
+      if (!cur || (cur.category !== 'radiology' && !looksLikeXray(cur.name))) throw new ApiError(403, 'You can only edit X-Ray tests.');
+      delete raw.earningDoctorId;
+      if (!cur.earningDoctorId) raw.earningDoctorId = (await ensureXrayProfile(ctx)) ?? undefined;
+    } else {
+      // A new test: the share goes to the technician's own X-Ray profile (the rate is set by the owner).
+      raw = { ...raw, earningDoctorId: (await ensureXrayProfile(ctx)) ?? undefined };
+    }
+  } else {
+    requireSetupRole(ctx);
+  }
+  const data = Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== undefined));
+  // One test, one record: same name in any type / letter case is refused with where it already is.
+  const same = await Service.findOne({
+    businessId: ctx.businessId,
+    name: { $regex: `^${input.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' },
+    ...(id ? { _id: { $ne: id } } : {}),
+  })
+    .select('name category')
+    .lean();
+  if (same) {
+    throw new ApiError(
+      409,
+      same.category === 'radiology'
+        ? `"${same.name}" is already in X-Ray tests. Edit that one instead of adding it again.`
+        : `"${same.name}" already exists in OPD Setup → Tests & services (type: ${same.category}). Use it instead of adding it again.`,
+    );
+  }
   try {
     const doc = id
       ? await Service.findOneAndUpdate({ _id: id, businessId: ctx.businessId }, data, { new: true })

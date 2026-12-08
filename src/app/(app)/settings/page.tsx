@@ -194,7 +194,7 @@ function SettingsForm({ initial }: { initial: BusinessSettingsView }) {
         {/* Mobile is always required for new patients now (with name, gender, age, address). */}
         <FormControlLabel
           control={<Switch checked={!f.manualPrescription} onChange={(e) => set('manualPrescription', !e.target.checked)} disabled={!isOwner} />}
-          label="Doctors write prescriptions in Carefellow (turns on the Doctor Panel). Off = paper nuska."
+          label="Doctors write prescriptions in CareFlow (turns on the Doctor Panel). Off = paper nuska."
         />
       </Section>
 

@@ -68,7 +68,7 @@ function TokensPageInner() {
   const { data: business } = useBusinessSettings();
   const { data: doctors = [] } = useDoctors();
   const isDoctor = user.role === 'doctor';
-  // Doctor Panel is on (Settings → doctors write prescriptions in Carefellow) and this user may open it.
+  // Doctor Panel is on (Settings → doctors write prescriptions in CareFlow) and this user may open it.
   const canConsult = user.modules.includes('doctor_panel');
 
   // /tokens?patient=<id> (from the patient list) opens the issue dialog with that patient.
@@ -145,7 +145,7 @@ function TokensPageInner() {
               </Tooltip>
             )}
             <Tooltip title="Open waiting-room TV screen">
-              <IconButton onClick={() => window.open('/display', 'carefellow-display')} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
+              <IconButton onClick={() => window.open('/display', 'careflow-display')} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
                 <TvOutlinedIcon />
               </IconButton>
             </Tooltip>
@@ -288,7 +288,7 @@ function TokensPageInner() {
                             {isCurrent && <Chip label="Now" size="small" color="primary" sx={{ height: 18, fontSize: 10, fontWeight: 800, borderRadius: 1 }} />}
                           </Stack>
                           <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
-                            MR {token.patientSnapshot.mrNumber} · {token.doctor?.name ?? 'Test only'}
+                            MR {token.patientSnapshot.mrNumber} · {token.doctor?.name ?? `${token.type === 'xray' ? 'X-Ray' : 'Test only'}${token.orderedBy ? ` · by ${token.orderedBy.name}` : ''}`}
                             {token.payer.type === 'govt_card' ? ` · claim ${formatRs(token.totals.schemeDue)}` : ` · ${formatRs(token.totals.patientNet)}`}
                             {token.totals.due > 0 ? ` · due ${formatRs(token.totals.due)}` : ''}
                             {token.totals.onCredit > 0 ? ` · khata ${formatRs(token.totals.onCredit)}` : ''}
@@ -381,7 +381,7 @@ function TokensPageInner() {
                     {(current ?? nextWaiting)!.patientSnapshot.name}
                   </Typography>
                   <Typography variant="body2" sx={{ opacity: 0.88, mt: 0.35 }}>
-                    {(current ?? nextWaiting)!.doctor?.name ?? 'Test only'}
+                    {(current ?? nextWaiting)!.doctor?.name ?? ((current ?? nextWaiting)!.type === 'xray' ? 'X-Ray' : 'Test only')}
                   </Typography>
                   <Stack direction="row" spacing={1} sx={{ mt: 2.5 }}>
                     {current ? (

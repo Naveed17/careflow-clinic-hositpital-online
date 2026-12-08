@@ -1,6 +1,6 @@
 /**
  * Business types, roles, modules and action permissions.
- * Rules come from CAREFELLOW_HANDOVER.md sections 3.2, 3.3 and 4.
+ * Rules come from CAREFLOW_HANDOVER.md sections 3.2, 3.3 and 4.
  * This file is shared by the server (API checks) and the client (sidebar).
  */
 
@@ -62,6 +62,7 @@ export const MODULES = [
   'doctor_panel',
   'billing',
   'lab',
+  'xray', // X-Ray department: own queue, tests, tokens and share
   'pharmacy',
   'admissions',
   'emergency',
@@ -89,6 +90,7 @@ export const MODULE_LABEL: Record<ModuleKey, string> = {
   doctor_panel: 'Doctor Panel',
   billing: 'Billing',
   lab: 'Lab',
+  xray: 'X-Ray',
   pharmacy: 'Pharmacy',
   admissions: 'Admissions',
   emergency: 'Emergency',
@@ -130,7 +132,7 @@ export function roleDefaultModules(role: Role, type: BusinessType): ModuleKey[] 
 export const MODULES_BY_TYPE: Record<BusinessType, ModuleKey[]> = {
   hospital: [...MODULES],
   clinic: [
-    'dashboard', 'patients', 'tokens', 'appointments', 'doctor_panel', 'billing', 'lab', 'pharmacy',
+    'dashboard', 'patients', 'tokens', 'appointments', 'doctor_panel', 'billing', 'lab', 'xray', 'pharmacy',
     'doctors', 'cash_shifts', 'staff', 'expenses', 'supplier_log', 'reports', 'activity_log', 'chat',
     'settings', 'panels',
   ],
@@ -146,10 +148,10 @@ export const ROLE_DEFAULT_MODULES: Record<Role, ModuleKey[] | 'all'> = {
   owner: 'all',
   manager: [
     'dashboard', 'patients', 'pharmacy', 'staff', 'reports', 'expenses', 'tokens', 'appointments',
-    'admissions', 'emergency', 'bed_board', 'ot', 'lab', 'billing', 'doctors', 'cash_shifts',
+    'admissions', 'emergency', 'bed_board', 'ot', 'lab', 'xray', 'billing', 'doctors', 'cash_shifts',
     'activity_log', 'chat', 'panels',
   ],
-  doctor: ['dashboard', 'tokens', 'appointments', 'doctor_panel', 'patients', 'lab', 'admissions', 'emergency', 'chat'],
+  doctor: ['dashboard', 'tokens', 'appointments', 'doctor_panel', 'patients', 'lab', 'xray', 'admissions', 'emergency', 'chat'],
   receptionist: [
     'dashboard', 'patients', 'tokens', 'appointments', 'billing', 'admissions', 'emergency',
     'bed_board', 'cash_shifts', 'chat',
@@ -162,9 +164,10 @@ export const ROLE_DEFAULT_MODULES: Record<Role, ModuleKey[] | 'all'> = {
     'activity_log', 'chat', 'panels',
   ],
   cashier: ['dashboard', 'billing', 'pharmacy', 'patients', 'cash_shifts', 'chat'],
-  medical_officer: ['dashboard', 'patients', 'tokens', 'appointments', 'doctor_panel', 'lab', 'admissions', 'emergency', 'bed_board', 'ot', 'chat'],
+  medical_officer: ['dashboard', 'patients', 'tokens', 'appointments', 'doctor_panel', 'lab', 'xray', 'admissions', 'emergency', 'bed_board', 'ot', 'chat'],
   procedure_coordinator: ['dashboard', 'patients', 'ot', 'admissions', 'bed_board', 'chat'],
-  radiology_tech: ['dashboard', 'lab', 'patients', 'chat'],
+  // X-Ray queue, X-Ray tests and own share only: tokens are issued at reception.
+  radiology_tech: ['dashboard', 'xray', 'chat'],
 };
 
 /** Fine-grained actions. Checked on the server for every API call that does them. */
@@ -278,7 +281,11 @@ export function effectiveModules(user: AccessSubject, business: AccessBusiness):
   off.delete('dashboard');
   off.delete('settings');
 
-  return typeModules.filter((m) => wanted.includes(m) && !off.has(m));
+  const out = typeModules.filter((m) => wanted.includes(m) && !off.has(m));
+  // X-Ray switched off (or not in this plan): X-Ray staff work from the Lab screen, where radiology then shows.
+  const xrayOff = !typeModules.includes('xray') || off.has('xray');
+  if (xrayOff && wanted.includes('xray') && typeModules.includes('lab') && !off.has('lab') && !out.includes('lab')) out.push('lab');
+  return out;
 }
 
 export function effectivePermissions(user: AccessSubject): PermissionSet {

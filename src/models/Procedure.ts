@@ -24,9 +24,13 @@ const procedureSchema = new Schema(
     businessId: { type: Schema.Types.ObjectId, ref: 'Business', required: true },
     branchId: { type: Schema.Types.ObjectId, ref: 'Branch', required: true },
     unit: { type: String, enum: ['ot', 'minor_ot', 'cath_lab', 'dialysis', 'derm'], default: 'ot' },
-    roomId: { type: Schema.Types.ObjectId, ref: 'OtRoom', required: true },
+    /** Not set while the doctor's request waits for OT to schedule it. */
+    roomId: { type: Schema.Types.ObjectId, ref: 'OtRoom' },
     roomName: String,
-    /** Billed to an admission (IPD / ER) or, for Minor OT / Derm / day cases, to an OPD token (phase 8). */
+    /**
+     * Billed to an admission (IPD / ER) or, for Minor OT / Derm / day cases, to an OPD token (phase 8).
+     * Neither set on a booked case = booked before admission; it links itself when the patient is admitted.
+     */
     admissionId: { type: Schema.Types.ObjectId, ref: 'Admission' },
     tokenId: { type: Schema.Types.ObjectId, ref: 'Token' },
     admissionLabel: String,
@@ -42,11 +46,24 @@ const procedureSchema = new Schema(
     /** Implants / consumables (stents, plates, mesh…), billed on completion. */
     implants: { type: [{ name: String, serial: String, lot: String, quantity: Number, price: Number, _id: false }], default: [] },
     completedByName: String,
+    /** Doctor panel request (advised in OPD), waiting for OT to schedule. */
+    request: {
+      sourceTokenId: { type: Schema.Types.ObjectId, ref: 'Token' },
+      doctorId: { type: Schema.Types.ObjectId, ref: 'Doctor' },
+      doctorName: String,
+      urgency: { type: String, enum: ['elective', 'urgent', 'emergency'] },
+      preferredDate: String,
+      stay: { type: String, enum: ['day_case', 'admission'] },
+      estimate: Number,
+      notes: String,
+      at: Date,
+    },
+    reschedules: { type: [{ from: Date, to: Date, roomName: String, reason: String, byName: String, at: Date, _id: false }], default: [] },
     name: { type: String, required: true, trim: true }, // procedure name
-    scheduledAt: { type: Date, required: true },
+    scheduledAt: { type: Date },
     durationMin: { type: Number, default: 60 },
-    status: { type: String, enum: ['booked', 'completed', 'cancelled'], default: 'booked' },
-    charge: { type: Number, required: true, min: 0 },
+    status: { type: String, enum: ['requested', 'booked', 'completed', 'cancelled'], default: 'booked' },
+    charge: { type: Number, default: 0, min: 0 },
     startedAt: Date,
     endedAt: Date,
     notes: String,
@@ -58,6 +75,8 @@ const procedureSchema = new Schema(
 );
 procedureSchema.index({ businessId: 1, branchId: 1, scheduledAt: 1 });
 procedureSchema.index({ businessId: 1, admissionId: 1 });
+procedureSchema.index({ businessId: 1, patientId: 1, status: 1 });
+procedureSchema.index({ businessId: 1, branchId: 1, status: 1 });
 
 export interface OtRoomDoc {
   _id: mongoose.Types.ObjectId;
@@ -72,7 +91,7 @@ export interface ProcedureDoc {
   businessId: mongoose.Types.ObjectId;
   branchId: mongoose.Types.ObjectId;
   unit: string;
-  roomId: mongoose.Types.ObjectId;
+  roomId?: mongoose.Types.ObjectId;
   roomName?: string;
   admissionId?: mongoose.Types.ObjectId;
   tokenId?: mongoose.Types.ObjectId;
@@ -86,10 +105,23 @@ export interface ProcedureDoc {
   operative?: { findings?: string; procedureDone?: string; complications?: string; bloodLoss?: string; postOpPlan?: string };
   implants: { name: string; serial?: string; lot?: string; quantity?: number; price?: number }[];
   completedByName?: string;
+  request?: {
+    sourceTokenId?: mongoose.Types.ObjectId;
+    doctorId?: mongoose.Types.ObjectId;
+    doctorName?: string;
+    urgency?: 'elective' | 'urgent' | 'emergency';
+    preferredDate?: string;
+    stay?: 'day_case' | 'admission';
+    estimate?: number;
+    notes?: string;
+    at?: Date;
+  };
+  reschedules: { from?: Date; to?: Date; roomName?: string; reason?: string; byName?: string; at?: Date }[];
   name: string;
+  /** Set once booked (requests have none). */
   scheduledAt: Date;
   durationMin: number;
-  status: 'booked' | 'completed' | 'cancelled';
+  status: 'requested' | 'booked' | 'completed' | 'cancelled';
   charge: number;
   startedAt?: Date;
   endedAt?: Date;

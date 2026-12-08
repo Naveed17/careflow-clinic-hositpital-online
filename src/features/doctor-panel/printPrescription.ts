@@ -17,6 +17,10 @@ export function prescriptionHtml(c: ConsultView, rx: RxForm, business: BusinessS
   const d = c.doctor;
   const v = rx.vitals;
   const br = printBrand(business);
+  // Operations advised on this visit (requested or already scheduled).
+  const surgery = (c.otCases ?? [])
+    .filter((o) => o.request?.sourceTokenId === t._id)
+    .map((o) => `${o.name}${o.status === 'booked' && o.scheduledAt ? ` (scheduled ${formatPkDateTime(o.scheduledAt)})` : o.request?.preferredDate ? ` (around ${o.request.preferredDate})` : ''}`);
   const vitals = [
     v.bp && `BP ${v.bp}`,
     v.pulse && `Pulse ${v.pulse}`,
@@ -97,6 +101,7 @@ export function prescriptionHtml(c: ConsultView, rx: RxForm, business: BusinessS
       <ol>${meds}</ol>
       ${rx.advice ? `<h3>Advice</h3><div>${nl2br(rx.advice)}</div>` : ''}
       ${rx.referral ? `<h3>Referred to</h3><div>${esc(rx.referral)}</div>` : ''}
+      ${surgery.length ? `<h3>Advised procedure</h3><div>${surgery.map(esc).join('<br>')}</div>` : ''}
     </div>
   </div>
   <div class="foot">

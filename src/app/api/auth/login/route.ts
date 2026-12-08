@@ -41,7 +41,7 @@ export async function POST(req: Request): Promise<Response> {
     if (user.role !== 'super_admin') {
       const business = user.businessId ? await Business.findById(user.businessId).lean() : null;
       if (!business || !business.isActive) {
-        throw new ApiError(403, 'This hospital account is suspended. Contact Carefellow support.');
+        throw new ApiError(403, 'This hospital account is suspended. Contact CareFlow support.');
       }
     }
 

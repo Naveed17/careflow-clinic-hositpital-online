@@ -132,7 +132,7 @@ export function DashboardView({
 
             <Box sx={{ zIndex: 1, maxWidth: { xs: '100%', sm: '58%' } }}>
               <Typography variant="body2" sx={{ opacity: 0.88, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase' }}>
-                {user.business?.name ?? 'Carefellow'}
+                {user.business?.name ?? 'CareFlow'}
                 {user.business ? ` · ${BUSINESS_TYPE_LABEL[user.business.type]}` : ''}
                 {user.branch ? ` · ${user.branch.name}` : ''}
               </Typography>

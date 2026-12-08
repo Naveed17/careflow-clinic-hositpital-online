@@ -42,6 +42,7 @@ import {
   REGION_LABEL,
   TOKEN_TYPE_LABEL,
   consultationPrice,
+  isTestToken,
   regionFromCnic,
   type FeeType,
   type TokenType,
@@ -118,7 +119,8 @@ export function IssueTokenDialog({
   const [received, setReceived] = useState('');
   const [more, setMore] = useState(false);
 
-  const testOnly = type === 'test_only';
+  const testOnly = isTestToken(type);
+  const xray = type === 'xray';
   const visibleDoctors = departmentId ? doctors.filter((d) => d.departmentId === departmentId) : doctors;
   const doctor = doctors.find((d) => d._id === doctorId) ?? null;
   const department = departments.find((d) => d._id === (departmentId || doctor?.departmentId));
@@ -158,6 +160,7 @@ export function IssueTokenDialog({
           type,
           departmentId: departmentId || doctor?.departmentId || undefined,
           doctorId: testOnly ? undefined : doctorId || undefined,
+          orderedByDoctorId: testOnly ? doctorId || undefined : undefined,
           feeType,
           customFee: feeType === 'custom' ? Number(customFee || 0) : undefined,
           discount: consultDiscount,
@@ -184,7 +187,7 @@ export function IssueTokenDialog({
 
   const canSubmit = patientFormValid(form) && (testOnly ? picked.length > 0 : Boolean(doctorId)) && !(feeType === 'custom' && customFee === '' && !testOnly) && !(isGovt && cnicError(form.cnic, true));
 
-  const serviceOptions = useMemo(() => services.filter((s) => !picked.some((p) => p._id === s._id)), [services, picked]);
+  const serviceOptions = useMemo(() => services.filter((s) => (!xray || s.category === 'radiology') && !picked.some((p) => p._id === s._id)), [services, picked, xray]);
 
   // A token is issued only from the issuer's open cash shift: check before showing the form.
   if (shift.isLoading || !shift.data?.open) {
@@ -219,7 +222,7 @@ export function IssueTokenDialog({
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="lg" PaperProps={dialogPaperProps}>
-      <FormDialogTitle title={title ?? 'Issue Token'} subtitle="Search or register the patient → department → doctor → fee → token printed." />
+      <FormDialogTitle title={title ?? (xray ? 'Issue X-Ray Token' : 'Issue Token')} subtitle={xray ? 'Search or register the patient → X-Ray tests → token printed.' : 'Search or register the patient → department → doctor → fee → token printed.'} />
       <DialogContent sx={dialogContentSx}>
         {mutation.isError && <Alert severity="error" sx={{ mb: 2 }}>{errorMessage(mutation.error)}</Alert>}
         <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)' }, alignItems: 'start', pt: 0.5 }}>
@@ -236,11 +239,15 @@ export function IssueTokenDialog({
           <Typography fontWeight={800}>Visit</Typography>
 
           <Stack direction="row" flexWrap="wrap" gap={0.75}>
-            {(Object.keys(TOKEN_TYPE_LABEL) as TokenType[]).map((t) => (
+            {(Object.keys(TOKEN_TYPE_LABEL) as TokenType[]).filter((t) => t !== 'xray' || user.modules.includes('xray') || type === 'xray').map((t) => (
               <Chip
                 key={t}
                 label={TOKEN_TYPE_LABEL[t]}
-                onClick={() => setType(t)}
+                onClick={() => {
+                  setType(t);
+                  // X-Ray tokens take X-Ray tests only.
+                  if (t === 'xray') setPicked((cur) => cur.filter((x) => x.category === 'radiology'));
+                }}
                 color={type === t ? (t === 'emergency' ? 'error' : t === 'priority' ? 'warning' : 'primary') : 'default'}
                 variant={type === t ? 'filled' : 'outlined'}
                 sx={{ fontWeight: 600 }}
@@ -248,7 +255,7 @@ export function IssueTokenDialog({
             ))}
           </Stack>
 
-          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: testOnly ? '1fr' : '1fr 1.4fr' } }}>
+          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1.4fr' } }}>
             <TextField
               select
               label="Department"
@@ -265,30 +272,36 @@ export function IssueTokenDialog({
                 </MenuItem>
               ))}
             </TextField>
-            {!testOnly && (
-              <Autocomplete
-                options={visibleDoctors}
-                value={doctor}
-                onChange={(_, v) => setDoctorId(v?._id ?? '')}
-                getOptionLabel={(d) => d.name}
-                isOptionEqualToValue={(a, b) => a._id === b._id}
-                renderOption={(props, d) => {
-                  const { key, ...rest } = props as typeof props & { key: string };
-                  return (
-                    <Box component="li" key={key} {...rest} sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-                      <DoctorAvatar src={d.avatar} name={d.name} size={30} />
-                      <Typography fontSize={13.5} fontWeight={600} sx={{ flex: 1 }} noWrap>
-                        {d.name}
-                      </Typography>
+            <Autocomplete
+              options={visibleDoctors}
+              value={doctor}
+              onChange={(_, v) => setDoctorId(v?._id ?? '')}
+              getOptionLabel={(d) => d.name}
+              isOptionEqualToValue={(a, b) => a._id === b._id}
+              renderOption={(props, d) => {
+                const { key, ...rest } = props as typeof props & { key: string };
+                return (
+                  <Box component="li" key={key} {...rest} sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
+                    <DoctorAvatar src={d.avatar} name={d.name} size={30} />
+                    <Typography fontSize={13.5} fontWeight={600} sx={{ flex: 1 }} noWrap>
+                      {d.name}
+                    </Typography>
+                    {!testOnly && (
                       <Typography fontSize={13} fontWeight={700} color="text.secondary">
                         {formatRs(d.consultationFee)}
                       </Typography>
-                    </Box>
-                  );
-                }}
-                renderInput={(params) => <TextField {...params} required label="Doctor" />}
-              />
-            )}
+                    )}
+                  </Box>
+                );
+              }}
+              renderInput={(params) =>
+                testOnly ? (
+                  <TextField {...params} label="Ordered by doctor (optional)" helperText="No consultation fee; shown on the slip and lab report" />
+                ) : (
+                  <TextField {...params} required label="Doctor" />
+                )
+              }
+            />
           </Box>
 
           {!testOnly && doctor && (
@@ -318,7 +331,7 @@ export function IssueTokenDialog({
             onChange={(_, v) => setPicked(v)}
             getOptionLabel={(s) => `${s.name} · ${formatRs(s.price)}`}
             isOptionEqualToValue={(a, b) => a._id === b._id}
-            renderInput={(params) => <TextField {...params} required={testOnly} label={testOnly ? 'Tests / services' : 'Tests / services (optional)'} />}
+            renderInput={(params) => <TextField {...params} required={testOnly} label={xray ? 'X-Ray tests' : testOnly ? 'Tests / services' : 'Tests / services (optional)'} />}
           />
 
           {govtAllowed && (

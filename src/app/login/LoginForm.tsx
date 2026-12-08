@@ -191,11 +191,11 @@ export function LoginForm() {
               p: 0.5,
             }}
           >
-            <Box component="img" src="/brand/logo.png" alt="Carefellow" sx={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+            <Box component="img" src="/brand/logo.png" alt="CareFlow" sx={{ width: '100%', height: '100%', objectFit: 'contain' }} />
           </Box>
           <Box>
             <Typography fontWeight={800} fontSize={22} color="#fff" lineHeight={1.1}>
-              Carefellow
+              CareFlow
             </Typography>
             <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.5)' }}>
               Hospital Management

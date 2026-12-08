@@ -42,9 +42,11 @@ export interface DoctorView {
   room?: string;
   consultationFee: number;
   isOwner: boolean;
+  /** Share partner only (X-Ray operator etc.): not an OPD / IPD doctor. */
+  shareOnly?: boolean;
   avatar?: string;
   schedule: { dayOfWeek: number; startTime: string; endTime: string }[];
-  commission?: Partial<Record<'opd' | 'ipd_visit' | 'diagnostics' | 'ot', { type: 'percent' | 'fixed'; value: number }>>;
+  commission?: Partial<Record<'opd' | 'ipd_visit' | 'diagnostics' | 'ot' | 'referral', { type: 'percent' | 'fixed'; value: number }>>;
   userId?: string;
   isActive: boolean;
 }
@@ -96,6 +98,8 @@ export interface TokenView {
   patientSnapshot: { name: string; mrNumber: number; guardian?: string; age?: string; gender?: string; phone?: string };
   doctorId?: string;
   doctor: { id: string; name: string; room: string | null; avatar: string | null } | null;
+  /** Test Only token: the doctor who ordered the tests. */
+  orderedBy?: { id: string; name: string } | null;
   departmentId?: string;
   departmentName: string | null;
   payer: { type: 'cash' | 'govt_card'; scheme?: string; region?: string; cnic?: string };

@@ -34,6 +34,7 @@ import {
   padToken,
   patientDisplayName,
   tokenTotals,
+  isTestToken,
   type TokenStatus,
 } from '@/lib/opd';
 
@@ -45,6 +46,8 @@ export const createTokenSchema = z.object({
   patientId: oid,
   departmentId: oid.optional(),
   doctorId: oid.optional(),
+  /** Test Only: the doctor who ordered the tests. */
+  orderedByDoctorId: oid.optional(),
   type: z.enum(TOKEN_TYPES).default('regular'),
   feeType: z.enum(FEE_TYPES).default('full'),
   customFee: money.optional(),
@@ -96,7 +99,9 @@ function checkDiscount(ctx: ApiContext, price: number, discount: number, what: s
   }
 }
 
-function tokenScope(ctx: ApiContext, doctorId?: mongoose.Types.ObjectId, departmentId?: mongoose.Types.ObjectId) {
+function tokenScope(ctx: ApiContext, doctorId?: mongoose.Types.ObjectId, departmentId?: mongoose.Types.ObjectId, xray = false) {
+  // X-Ray tokens always run on their own daily series (X-Ray room calls 1, 2, 3…).
+  if (xray) return { scope: 'doctor' as const, id: 'xray' };
   const mode = (ctx.business.settings?.tokenNumbering ?? 'doctor') as 'hospital' | 'department' | 'doctor';
   if (mode === 'doctor' && doctorId) return { scope: 'doctor' as const, id: String(doctorId) };
   if (mode === 'department' && departmentId) return { scope: 'department' as const, id: String(departmentId) };
@@ -147,9 +152,11 @@ async function takePayment(
 
 export async function createToken(ctx: ApiContext, input: CreateTokenInput) {
   const settings = ctx.business.settings ?? {};
-  const testOnly = input.type === 'test_only';
+  const testOnly = isTestToken(input.type);
+  const xray = input.type === 'xray';
   if (!testOnly && !input.doctorId) throw new ApiError(400, 'Select a doctor.');
-  if (testOnly && input.services.length === 0) throw new ApiError(400, 'A Test Only token needs at least one test or service.');
+  if (testOnly && input.services.length === 0) throw new ApiError(400, xray ? 'An X-Ray token needs at least one X-Ray test.' : 'A Test Only token needs at least one test or service.');
+  if (xray && input.doctorId) throw new ApiError(400, 'An X-Ray token has no consulting doctor.');
 
   const patient = await Patient.findOne({ _id: input.patientId, businessId: ctx.businessId, isDeleted: false });
   if (!patient) throw new ApiError(404, 'Patient not found.');
@@ -158,6 +165,10 @@ export async function createToken(ctx: ApiContext, input: CreateTokenInput) {
     ? await Doctor.findOne({ _id: input.doctorId, businessId: ctx.businessId, isActive: true }).lean()
     : null;
   if (input.doctorId && !doctor) throw new ApiError(404, 'Doctor not found or inactive.');
+  if (doctor?.shareOnly) throw new ApiError(400, `${doctor.name} is a share partner, not an OPD doctor.`);
+  const orderedBy =
+    testOnly && input.orderedByDoctorId ? await Doctor.findOne({ _id: input.orderedByDoctorId, businessId: ctx.businessId }).select('_id').lean() : null;
+  if (testOnly && input.orderedByDoctorId && !orderedBy) throw new ApiError(404, 'Ordering doctor not found.');
   if (doctor && doctor.branchIds.length > 0 && !doctor.branchIds.some((b) => b.equals(ctx.branchId))) {
     throw new ApiError(400, 'This doctor does not sit in this branch.');
   }
@@ -232,6 +243,7 @@ export async function createToken(ctx: ApiContext, input: CreateTokenInput) {
     for (const item of input.services) {
       const svc = byId.get(item.serviceId);
       if (!svc) throw new ApiError(404, 'A selected test/service was not found.');
+      if (xray && svc.category !== 'radiology') throw new ApiError(400, `${svc.name} is not an X-Ray test. Use a Test Only token for it.`);
       const discount = isGovt || isPanel ? 0 : rs(item.discount);
       checkDiscount(ctx, svc.price, discount, svc.name);
       const price = panel ? panelPrice(svc.price, String(svc._id), panel) : rs(svc.price);
@@ -252,7 +264,7 @@ export async function createToken(ctx: ApiContext, input: CreateTokenInput) {
     }
   }
 
-  const scope = tokenScope(ctx, doctor?._id, departmentId ?? undefined);
+  const scope = tokenScope(ctx, doctor?._id, departmentId ?? undefined, xray);
 
   const token = await withTransaction(async (session) => {
     const tokenNumber = await nextSequence(ctx.businessId, SEQ.token(today, scope.scope, scope.id), { session });
@@ -280,6 +292,7 @@ export async function createToken(ctx: ApiContext, input: CreateTokenInput) {
             phone: patient.phone,
           },
           doctorId: doctor?._id,
+          orderedByDoctorId: orderedBy?._id,
           departmentId,
           payer: isGovt
             ? {
@@ -633,7 +646,7 @@ export async function cancelToken(ctx: ApiContext, id: string, input: z.infer<ty
 
 /** Shape sent to the screens: token + names + totals. */
 export async function serializeTokens(ctx: ApiContext, tokens: TokenDoc[]) {
-  const doctorIds = [...new Set(tokens.flatMap((t) => [t.doctorId, ...t.charges.map((c) => c.doctorId)]).filter(Boolean).map(String))];
+  const doctorIds = [...new Set(tokens.flatMap((t) => [t.doctorId, t.orderedByDoctorId, ...t.charges.map((c) => c.doctorId)]).filter(Boolean).map(String))];
   const deptIds = [...new Set(tokens.map((t) => t.departmentId).filter(Boolean).map(String))];
   const [doctors, depts] = await Promise.all([
     Doctor.find({ _id: { $in: doctorIds }, businessId: ctx.businessId }).select('name room avatar').lean(),
@@ -646,8 +659,10 @@ export async function serializeTokens(ctx: ApiContext, tokens: TokenDoc[]) {
       ? (t as unknown as { toObject: () => TokenDoc }).toObject()
       : t) as TokenDoc;
     const doctor = plain.doctorId ? docMap.get(String(plain.doctorId)) : undefined;
+    const orderedBy = plain.orderedByDoctorId ? docMap.get(String(plain.orderedByDoctorId)) : undefined;
     return {
       ...plain,
+      orderedBy: orderedBy ? { id: String(orderedBy._id), name: orderedBy.name } : null,
       doctor: doctor ? { id: String(doctor._id), name: doctor.name, room: doctor.room ?? null, avatar: doctor.avatar ?? null } : null,
       departmentName: plain.departmentId ? (deptMap.get(String(plain.departmentId)) ?? null) : null,
       charges: plain.charges.map((c) => ({ ...c, net: lineNet(c), refundable: lineRefundable(c) })),

@@ -34,6 +34,7 @@ interface Report {
   byDepartment: Row[];
   byService: { name: string; count: number; amount: number }[];
   referrals: { name: string; count: number }[];
+  testReferrals: { name: string; patients: number; lab: number; xray: number; amount: number; share: number }[];
   claims: { date: string; token: string; patient: string; mr: number; cnic?: string; region?: string; scheme?: string; doctor: string; amount: number }[];
 }
 
@@ -143,6 +144,9 @@ export default function OpdReportPage() {
       [],
       ['Test / service', 'Count', 'Amount'],
       ...data.byService.map((r) => [r.name, r.count, r.amount]),
+      [],
+      ['Tests referred by', 'Patients', 'Lab tests', 'X-Rays', 'Test amount', 'Referral share'],
+      ...data.testReferrals.map((r) => [r.name, r.patients, r.lab, r.xray, r.amount, r.share]),
       [],
       ['Referred by', 'Patients'],
       ...data.referrals.map((r) => [r.name, r.count]),
@@ -261,6 +265,47 @@ export default function OpdReportPage() {
                 )}
               </Paper>
             </Box>
+
+            <Paper elevation={0} sx={cardSx}>
+              <Typography fontWeight={800} sx={{ mb: 1 }}>
+                Tests referred by doctor (lab & X-Ray)
+              </Typography>
+              <Table size="small" sx={{ '& td': { whiteSpace: 'nowrap' } }}>
+                <TableHead sx={tableSx.head}>
+                  <TableRow>
+                    <TableCell>Doctor</TableCell>
+                    <TableCell align="right">Patients</TableCell>
+                    <TableCell align="right">Lab tests</TableCell>
+                    <TableCell align="right">X-Rays</TableCell>
+                    <TableCell align="right">Test amount</TableCell>
+                    <TableCell align="right">Referral share</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {data.testReferrals.map((r) => (
+                    <TableRow key={r.name}>
+                      <TableCell sx={{ fontWeight: 600 }}>{r.name}</TableCell>
+                      <TableCell align="right">{r.patients}</TableCell>
+                      <TableCell align="right">{r.lab}</TableCell>
+                      <TableCell align="right">{r.xray}</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 800 }}>
+                        {formatRs(r.amount)}
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 800, color: 'success.main' }}>
+                        {formatRs(r.share)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {data.testReferrals.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={6} align="center" sx={{ color: 'text.secondary' }}>
+                        No lab or X-Ray tests in this period.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </Paper>
 
             <SplitTable title="By doctor" rows={data.byDoctor} />
             <SplitTable title="By department" rows={data.byDepartment} />

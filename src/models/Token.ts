@@ -103,6 +103,8 @@ const tokenSchema = new Schema(
       coPayPercent: Number,
       memberNo: String,
     },
+    /** Test Only token: the doctor who asked for the tests (no fee, not in their queue). */
+    orderedByDoctorId: { type: Schema.Types.ObjectId, ref: 'Doctor' },
     referredBy: String,
     reason: String,
     notes: String,
@@ -186,6 +188,7 @@ export interface TokenDoc {
   doctorId?: mongoose.Types.ObjectId;
   departmentId?: mongoose.Types.ObjectId;
   payer: { type: PayerType; scheme?: string; region?: string; cnic?: string; payerId?: mongoose.Types.ObjectId; coPayPercent?: number; memberNo?: string };
+  orderedByDoctorId?: mongoose.Types.ObjectId;
   referredBy?: string;
   reason?: string;
   notes?: string;

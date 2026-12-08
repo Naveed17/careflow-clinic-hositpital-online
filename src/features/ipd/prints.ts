@@ -28,7 +28,7 @@ function thermal(business: BusinessSettingsView, title: string, body: string): s
   </style></head><body>
   <div class="c">${business.logo ? `<img class="logo" src="${esc(business.logo)}" alt=""><br>` : ''}<h1>${esc(business.name)}</h1>${business.address ? `<div class="sm">${esc(business.address)}</div>` : ''}${business.phone ? `<div class="sm">Tel: ${esc(business.phone)}</div>` : ''}</div>
   <div class="rule"></div>${body}
-  <div class="rule"></div><div class="c sm">Powered by Carefellow</div></body></html>`;
+  <div class="rule"></div><div class="c sm">Powered by CareFlow</div></body></html>`;
 }
 
 function patientRows(d: AdmissionDetailView) {

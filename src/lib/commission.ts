@@ -4,13 +4,14 @@ import { rs } from './money';
  * Doctor commission rules (handover 6.11, parity rule 9). Pure maths, shared by
  * the server and tests.
  */
-export const COMMISSION_CATEGORIES = ['opd', 'ipd_visit', 'diagnostics', 'ot'] as const;
+export const COMMISSION_CATEGORIES = ['opd', 'ipd_visit', 'diagnostics', 'ot', 'referral'] as const;
 export type CommissionCategory = (typeof COMMISSION_CATEGORIES)[number];
 export const COMMISSION_CATEGORY_LABEL: Record<CommissionCategory, string> = {
   opd: 'OPD consultation',
   ipd_visit: 'IPD visit',
   diagnostics: 'Diagnostics (tests)',
   ot: 'OT surgeon',
+  referral: 'Referred tests (lab / X-Ray)',
 };
 
 export interface CommissionRule {

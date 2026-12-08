@@ -3,7 +3,7 @@ import { createPatient, patientInputSchema, searchPatients } from '@/lib/server/
 
 /** GET /api/patients?q=… — search (or latest 20). Tokens screen needs it too. */
 export const GET = withApi({}, async (req, ctx) => {
-  const allowed = ['patients', 'tokens', 'appointments', 'admissions', 'emergency', 'pharmacy'] as const;
+  const allowed = ['patients', 'tokens', 'appointments', 'admissions', 'emergency', 'pharmacy', 'ot', 'doctor_panel'] as const;
   if (!allowed.some((m) => ctx.session.modules.includes(m))) {
     return Response.json({ error: 'You do not have access to patients.' }, { status: 403 });
   }

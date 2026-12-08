@@ -133,8 +133,23 @@ export interface AdmissionView {
   };
 }
 
+export interface OtRequestInfo {
+  sourceTokenId?: string;
+  doctorId?: string;
+  doctorName?: string;
+  urgency?: 'elective' | 'urgent' | 'emergency';
+  preferredDate?: string;
+  stay?: 'day_case' | 'admission';
+  estimate?: number;
+  notes?: string;
+  at?: string;
+}
+
 export interface ProcedureView {
   _id: string;
+  patientId?: string;
+  surgeonId?: string;
+  roomId?: string;
   roomName?: string;
   admissionId?: string;
   tokenId?: string;
@@ -149,12 +164,16 @@ export interface ProcedureView {
   startedAt?: string;
   endedAt?: string;
   name: string;
+  /** Empty while status is 'requested'. */
   scheduledAt: string;
   durationMin: number;
-  status: 'booked' | 'completed' | 'cancelled';
+  status: 'requested' | 'booked' | 'completed' | 'cancelled';
   charge: number;
   notes?: string;
   cancelReason?: string;
+  request?: OtRequestInfo;
+  reschedules?: { from?: string; to?: string; roomName?: string; reason?: string; byName?: string; at?: string }[];
+  createdAt?: string;
 }
 
 export interface AdmissionDetailView {

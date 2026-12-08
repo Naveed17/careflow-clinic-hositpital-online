@@ -61,7 +61,7 @@ export async function createOrdersForToken(ctx: ApiContext, token: TokenDoc, ses
           testName: svc.name,
           category: svc.category,
           reportFormat: svc.category === 'radiology' ? 'narrative' : (svc.reportFormat ?? 'numeric'),
-          orderedByDoctorId: token.doctorId,
+          orderedByDoctorId: token.doctorId ?? token.orderedByDoctorId,
           priority: token.type === 'emergency' ? 'stat' : 'routine',
         },
       ],
@@ -95,8 +95,9 @@ async function syncLine(order: DiagnosticOrderDoc, session?: ClientSession) {
 
 /* ── Queue ───────────────────────────────────────────────── */
 
-export async function listOrders(ctx: ApiContext, q: { status?: string | null; from?: string | null; to?: string | null; search?: string | null }) {
+export async function listOrders(ctx: ApiContext, q: { status?: string | null; from?: string | null; to?: string | null; search?: string | null; categories?: ('lab' | 'radiology')[] }) {
   const filter: Record<string, unknown> = { businessId: ctx.businessId, branchId: ctx.branchId };
+  if (q.categories) filter.category = { $in: q.categories };
   if (q.status && q.status !== 'all') {
     filter.status = q.status === 'open' ? { $in: ['pending', 'processing'] } : q.status;
   } else {
@@ -157,10 +158,11 @@ async function reportExtras(ctx: ApiContext, order: DiagnosticOrderDoc, departme
     src?.id
       ? src.kind === 'admission'
         ? Admission.findById(src.id).select('doctorId').lean()
-        : Token.findById(src.id).select('doctorId').lean()
+        : Token.findById(src.id).select('doctorId orderedByDoctorId').lean()
       : null,
   ]);
-  const doctorId = (from as { doctorId?: mongoose.Types.ObjectId } | null)?.doctorId;
+  const f = from as { doctorId?: mongoose.Types.ObjectId; orderedByDoctorId?: mongoose.Types.ObjectId } | null;
+  const doctorId = f?.doctorId ?? f?.orderedByDoctorId;
   const doctor = doctorId ? await Doctor.findById(doctorId).select('name').lean() : null;
   const section = catalog().find((t) => t.name.toLowerCase() === order.testName.toLowerCase())?.section;
   return {

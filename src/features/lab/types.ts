@@ -7,6 +7,8 @@ export interface LabOrderView {
   patientId: string;
   patientSnapshot: { name: string; mrNumber: number; age?: number; ageUnit?: string; gender?: string; guardian?: string };
   serviceId: string;
+  /** Doctor who referred / ordered the test. */
+  orderedByDoctorId?: string;
   testName: string;
   category: 'lab' | 'radiology';
   reportFormat: 'numeric' | 'narrative';

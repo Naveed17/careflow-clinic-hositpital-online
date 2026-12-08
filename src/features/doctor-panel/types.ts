@@ -1,5 +1,6 @@
 import type { PatientView, TokenView } from '@/lib/client-types';
 import type { LabOrderView } from '@/features/lab/types';
+import type { ProcedureView } from '@/features/ipd/types';
 
 export interface MedicineForm {
   name: string;
@@ -53,6 +54,8 @@ export interface ConsultView {
   history: SavedPrescription[];
   doctor: { _id: string; name: string; qualification?: string; specialization?: string; pmdcNumber?: string; signatureUrl?: string } | null;
   labs: LabOrderView[];
+  /** Advised / booked OT for this patient. */
+  otCases?: ProcedureView[];
 }
 
 export interface TemplateView {

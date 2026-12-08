@@ -110,7 +110,7 @@ export function TokenBillDialog({ tokenId, onClose, onPrint }: { tokenId: string
     <Dialog open onClose={onClose} fullWidth maxWidth="sm" PaperProps={dialogPaperProps}>
       <FormDialogTitle
         title={`Token #${padToken(token.tokenNumber)} · ${token.patientSnapshot.name}`}
-        subtitle={`MR ${token.patientSnapshot.mrNumber} · ${token.doctor?.name ?? 'Test only'} · ${TOKEN_TYPE_LABEL[token.type]} · ${formatPkDateTime(token.createdAt)}`}
+        subtitle={`MR ${token.patientSnapshot.mrNumber} · ${token.doctor?.name ?? `${token.type === 'xray' ? 'X-Ray' : 'Test only'}${token.orderedBy ? ` · by ${token.orderedBy.name}` : ''}`} · ${TOKEN_TYPE_LABEL[token.type]} · ${formatPkDateTime(token.createdAt)}`}
       />
       <DialogContent sx={dialogContentSx}>
         <Stack spacing={2}>

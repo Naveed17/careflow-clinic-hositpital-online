@@ -211,7 +211,7 @@ export function labReportHtml(detail: LabOrderDetail, business: BusinessSettings
       }
     </div>
     <svg class="wave" viewBox="0 0 800 14" preserveAspectRatio="none"><path d="M0 14 C 150 0, 300 0, 420 7 S 680 16, 800 4 L 800 14 Z" fill="${c.primary}"/></svg>
-    <div class="bar"><b>${esc([business.address, business.phone && `Phone: ${business.phone}`].filter(Boolean).join('   ·   '))}</b><small>Computer-generated report · Powered by Carefellow</small></div>
+    <div class="bar"><b>${esc([business.address, business.phone && `Phone: ${business.phone}`].filter(Boolean).join('   ·   '))}</b><small>Computer-generated report · Powered by CareFlow</small></div>
   </div>
 </body></html>`;
 }

@@ -55,10 +55,11 @@ function earningView(a: AdmissionDoc) {
     _id: a._id,
     status: a.status,
     label: admissionLabel(a),
+    doctorId: a.doctorId,
     patientSnapshot: { name: a.patientSnapshot.name },
     payer: a.payer ? { type: a.payer.type } : undefined,
     discharge: { creditAmount: a.discharge?.creditAmount },
-    charges: a.charges.map((c) => ({ _id: c._id, kind: c.kind, label: c.label, doctorId: c.doctorId, price: c.price, discount: c.discount, refunds: c.refunds.map((r) => ({ amount: r.amount })) })),
+    charges: a.charges.map((c) => ({ _id: c._id, kind: c.kind, label: c.label, doctorId: c.doctorId, serviceId: c.serviceId, price: c.price, discount: c.discount, refunds: c.refunds.map((r) => ({ amount: r.amount })) })),
   };
 }
 
@@ -398,6 +399,11 @@ export async function admit(ctx: ApiContext, input: z.infer<typeof admitSchema>)
     return doc;
   });
   await writeAudit(ctx, { action: 'admission.admit', entity: 'Admission', entityId: String(adm._id), entityLabel: `${admissionLabel(adm)} · ${patient.name}`, newValue: { bed: adm.stays[0]?.bedName, advance: input.advance.amount } });
+  // OT cases booked before admission now bill to this admission.
+  await Procedure.updateMany(
+    { businessId: ctx.businessId, patientId: patient._id, status: 'booked', admissionId: null, tokenId: null },
+    { $set: { admissionId: adm._id, admissionLabel: admissionLabel(adm) } },
+  );
   return adm;
 }
 

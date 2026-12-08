@@ -115,23 +115,38 @@ function PayerBlock({
 }
 
 /** Reception: patient → department → doctor → ward → bed → payer → advance (handover 5). */
-export function AdmitDialog({ initialBedId, onClose, onDone }: { initialBedId?: string; onClose: () => void; onDone: (a: AdmissionView) => void }) {
+export function AdmitDialog({
+  initialBedId,
+  initialPatient,
+  initialDoctorId,
+  initialComplaint,
+  onClose,
+  onDone,
+}: {
+  initialBedId?: string;
+  /** OT "Admit for surgery": patient, surgeon and procedure already known. */
+  initialPatient?: PatientView;
+  initialDoctorId?: string;
+  initialComplaint?: string;
+  onClose: () => void;
+  onDone: (a: AdmissionView) => void;
+}) {
   const qc = useQueryClient();
   const { data: doctors = [] } = useDoctors();
   const { data: departments = [] } = useDepartments();
   const { data: business } = useBusinessSettings();
-  const [patient, setPatient] = useState<PatientView | null>(null);
+  const [patient, setPatient] = useState<PatientView | null>(initialPatient ?? null);
   const [departmentId, setDepartmentId] = useState('');
-  const [doctorId, setDoctorId] = useState('');
+  const [doctorId, setDoctorId] = useState(initialDoctorId ?? '');
   const [bedId, setBedId] = useState(initialBedId ?? '');
   const [payer, setPayer] = useState<'cash' | 'govt_card'>('cash');
   const [panelId, setPanelId] = useState('');
   const [memberNo, setMemberNo] = useState('');
-  const [cnic, setCnic] = useState('');
-  const [region, setRegion] = useState('');
+  const [cnic, setCnic] = useState(initialPatient?.cnic ?? '');
+  const [region, setRegion] = useState(initialPatient?.cnic ? (regionFromCnic(initialPatient.cnic) ?? '') : '');
   const [advance, setAdvance] = useState('');
   const [method, setMethod] = useState<'cash' | 'easypaisa' | 'jazzcash'>('cash');
-  const [complaint, setComplaint] = useState('');
+  const [complaint, setComplaint] = useState(initialComplaint ?? '');
   const [diagnosis, setDiagnosis] = useState('');
   const [attName, setAttName] = useState('');
   const [attRel, setAttRel] = useState('');
@@ -159,6 +174,7 @@ export function AdmitDialog({ initialBedId, onClose, onDone }: { initialBedId?: 
     onSuccess: (a) => {
       void qc.invalidateQueries({ queryKey: ['bed-board'] });
       void qc.invalidateQueries({ queryKey: ['admissions'] });
+      void qc.invalidateQueries({ queryKey: ['ot'] });
       onDone(a);
     },
   });

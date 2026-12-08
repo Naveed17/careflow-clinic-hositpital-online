@@ -39,6 +39,7 @@ import { getNavItems, isActivePath } from './navigation';
 // import { BranchSwitcher } from './BranchSwitcher'; // hidden for now, see right actions
 import { showAppToast } from '@/components/AppToast';
 import { DoctorAvatar } from '@/components/DoctorAvatar';
+import { InstallAppButton } from '@/components/Pwa';
 import {
   FormDialogTitle,
   SubmitButton,
@@ -204,6 +205,7 @@ export function Topbar({ onMenuClick }: TopbarProps) {
         {/* Right actions */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ml: 'auto' }}>
           {/* Branch badge hidden for now (single-branch installs). Restore with: <BranchSwitcher /> */}
+          <InstallAppButton />
           <Tooltip title={isDarkMode ? 'Light mode' : 'Dark mode'}>
             <IconButton onClick={toggleColorMode} size="small">
               {isDarkMode ? <LightModeOutlinedIcon fontSize="small" /> : <DarkModeOutlinedIcon fontSize="small" />}

@@ -111,7 +111,7 @@ export function tokenReceiptHtml(token: TokenView, business: BusinessSettingsVie
   const isGovt = token.payer.type === 'govt_card';
   const gender = p.gender ? p.gender[0].toUpperCase() : '';
   const doctorName = token.doctor ? (/^dr\.?\s/i.test(token.doctor.name) ? token.doctor.name : `Dr ${token.doctor.name}`) : '';
-  const caption = token.doctor ? doctorName : token.type === 'test_only' ? 'Laboratory' : token.departmentName || 'OPD';
+  const caption = token.doctor ? doctorName : token.type === 'xray' ? 'X-Ray' : token.type === 'test_only' ? 'Laboratory' : token.departmentName || 'OPD';
   const method = (m: string) => PAYMENT_METHOD_LABEL[m as PaymentMethod] ?? m;
 
   const items = token.charges
@@ -141,7 +141,7 @@ export function tokenReceiptHtml(token: TokenView, business: BusinessSettingsVie
   <div class="tok">
     <small>TOKEN NO</small>
     <b>${padToken(token.tokenNumber)}</b>
-    <i>${esc(caption)}${token.type !== 'regular' && token.type !== 'test_only' ? ` · ${esc(TOKEN_TYPE_LABEL[token.type])}` : ''}</i>
+    <i>${esc(caption)}${token.type !== 'regular' && token.type !== 'test_only' && token.type !== 'xray' ? ` · ${esc(TOKEN_TYPE_LABEL[token.type])}` : ''}</i>
   </div>
   <div class="rule"></div>
   ${kv([
@@ -150,6 +150,7 @@ export function tokenReceiptHtml(token: TokenView, business: BusinessSettingsVie
     ['Type', TOKEN_TYPE_LABEL[token.type]],
     ['Department', token.doctor ? token.departmentName : null],
     ['Room', token.doctor?.room],
+    ['Ordered by', token.orderedBy ? (/^dr\.?\s/i.test(token.orderedBy.name) ? token.orderedBy.name : `Dr ${token.orderedBy.name}`) : null],
   ])}
   <div class="when">${esc(pkDate(token.createdAt))}</div>
   ${kv([
@@ -179,7 +180,7 @@ export function tokenReceiptHtml(token: TokenView, business: BusinessSettingsVie
   <div class="thanks">${esc(s.receiptFooter || 'Thank you · Get well soon!')}</div>
   <div class="bc">${code39Svg(code, 40)}</div>
   <div class="bcn">${esc(code)}</div>
-  <div class="fine">${s.showCashierOnReceipt !== false && cashierName ? `Cashier: ${esc(cashierName)}<br>` : ''}Powered by Carefellow</div>
+  <div class="fine">${s.showCashierOnReceipt !== false && cashierName ? `Cashier: ${esc(cashierName)}<br>` : ''}Powered by CareFlow</div>
   ${extraSlips(token, business)}
 </body></html>`;
 }

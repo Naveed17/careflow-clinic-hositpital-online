@@ -6,7 +6,9 @@ import { writeAudit } from './audit';
 import { recordCash } from './ledger';
 import { nextSequence, SEQ } from './sequence';
 import { withTransaction } from './tx';
-import { categoryOf, lineShare, payoutNo, type CommissionRule, type DiscountMode } from '@/lib/commission';
+import { categoryOf, lineShare, payoutNo, type CommissionCategory, type CommissionRule, type DiscountMode } from '@/lib/commission';
+import { Service } from '@/models/Service';
+import { ensureXrayProfile } from './xrayProfile';
 import { rs } from '@/lib/money';
 import { pkDate } from '@/lib/tz';
 import { Doctor } from '@/models/Doctor';
@@ -21,6 +23,7 @@ interface LineIn {
   discount?: number;
   refunds: { amount: number }[];
   payerShare?: string;
+  serviceId?: mongoose.Types.ObjectId;
 }
 
 interface SourceIn {
@@ -30,6 +33,8 @@ interface SourceIn {
   patientName?: string;
   /** Consultation lines fall back to the token's doctor. */
   doctorId?: mongoose.Types.ObjectId;
+  /** Doctor who referred / ordered the tests: earns the "referral" share on lab and X-Ray lines. */
+  referrerId?: mongoose.Types.ObjectId;
   lines: LineIn[];
   /** Credit / govt-card money not received yet → shares wait as Pending (setting). */
   unrealised: boolean;
@@ -46,9 +51,21 @@ export async function syncEarnings(ctx: ApiContext, src: SourceIn, session?: Cli
   const mode = (settings.commissionDiscountMode ?? 'hospital_first') as DiscountMode;
   const status = settings.commissionPayableOn === 'realisation' && src.unrealised ? 'pending' : 'payable';
 
-  const lines = src.lines
+  const lines: { l: LineIn; category: CommissionCategory | null; doctorId?: mongoose.Types.ObjectId }[] = src.lines
     .map((l) => ({ l, category: categoryOf(l.kind), doctorId: l.doctorId ?? (l.kind === 'consultation' ? src.doctorId : undefined) }))
     .filter((x) => x.category && x.doctorId);
+  // Referral share: the referring doctor earns on every lab / X-Ray test line, besides whoever performs it.
+  if (src.referrerId) {
+    const svcIds = src.lines.filter((l) => l.kind === 'service' && l.serviceId).map((l) => l.serviceId!);
+    const diag = svcIds.length
+      ? new Set(
+          (await Service.find({ _id: { $in: svcIds }, category: { $in: ['lab', 'radiology'] } }).select('_id').session(session ?? null).lean()).map((s) => String(s._id)),
+        )
+      : new Set<string>();
+    for (const l of src.lines) {
+      if (l.kind === 'service' && l.serviceId && diag.has(String(l.serviceId))) lines.push({ l, category: 'referral', doctorId: src.referrerId });
+    }
+  }
   const existing = await DoctorEarning.find({ businessId: ctx.businessId, sourceType: src.type, sourceId: src.id })
     .sort({ createdAt: 1 })
     .session(session ?? null)
@@ -60,12 +77,14 @@ export async function syncEarnings(ctx: ApiContext, src: SourceIn, session?: Cli
     .session(session ?? null)
     .lean();
   const docById = new Map(doctors.map((d) => [String(d._id), d]));
+  // One running total per charge line AND kind of share (a test line can carry a performer and a referral share).
+  const key = (lineId: unknown, category: string) => `${String(lineId)}:${category === 'referral' ? 'referral' : 'main'}`;
   const byLine = new Map<string, DoctorEarningDoc[]>();
-  for (const e of existing) byLine.set(String(e.lineId), [...(byLine.get(String(e.lineId)) ?? []), e]);
+  for (const e of existing) byLine.set(key(e.lineId, e.category), [...(byLine.get(key(e.lineId, e.category)) ?? []), e]);
 
   const rows: Partial<DoctorEarningDoc>[] = [];
   for (const { l, category, doctorId } of lines) {
-    const prior = byLine.get(String(l._id)) ?? [];
+    const prior = byLine.get(key(l._id, category!)) ?? [];
     const doctor = docById.get(String(doctorId));
     if (!doctor) continue;
     // Original rate wins once a row exists; owner doctors earn nothing.
@@ -109,6 +128,7 @@ type TokenLike = {
   tokenNumber: number;
   date: string;
   doctorId?: mongoose.Types.ObjectId;
+  orderedByDoctorId?: mongoose.Types.ObjectId;
   patientSnapshot: { name: string };
   payer: { type: string };
   payments: { method: string; amount: number }[];
@@ -125,6 +145,8 @@ export function syncTokenEarnings(ctx: ApiContext, t: TokenLike, session?: Clien
       label: `Token ${t.tokenNumber} · ${t.date}`,
       patientName: t.patientSnapshot?.name,
       doctorId: t.doctorId,
+      // Test tokens: the doctor named as "Ordered by"; consultation tokens: the consulting doctor who added the tests.
+      referrerId: t.orderedByDoctorId ?? t.doctorId,
       lines: t.charges,
       unrealised: t.payer?.type === 'govt_card' || onCredit > 0,
     },
@@ -136,6 +158,7 @@ type AdmissionLike = {
   _id: mongoose.Types.ObjectId;
   status: string;
   label: string;
+  doctorId?: mongoose.Types.ObjectId;
   patientSnapshot: { name: string };
   payer?: { type: string };
   discharge?: { creditAmount?: number };
@@ -152,6 +175,7 @@ export function syncAdmissionEarnings(ctx: ApiContext, a: AdmissionLike, session
       id: a._id,
       label: a.label,
       patientName: a.patientSnapshot?.name,
+      referrerId: a.doctorId,
       lines: a.charges,
       unrealised: a.payer?.type === 'govt_card' || (a.discharge?.creditAmount ?? 0) > 0,
     },
@@ -258,8 +282,10 @@ export async function payDoctor(ctx: ApiContext, doctorId: string, input: z.infe
 
 /** The logged-in doctor's own lines (My Earnings). */
 export async function myEarnings(ctx: ApiContext, q: { from?: string | null; to?: string | null }) {
-  const doctor = await Doctor.findOne({ businessId: ctx.businessId, userId: ctx.user.id }).select('name').lean();
-  if (!doctor) throw new ApiError(404, 'Your login is not linked to a doctor profile. Ask the owner to link it on the Doctors page.');
+  // X-Ray technician: find / link / create their X-Ray share profile automatically.
+  await ensureXrayProfile(ctx);
+  const doctor = await Doctor.findOne({ businessId: ctx.businessId, userId: ctx.user.id }).select('name commission').lean();
+  if (!doctor) throw new ApiError(404, 'Your login is not linked to a doctor profile. Ask the owner to link it on the Users page.');
   const { lines, payouts } = await earningLines(ctx, String(doctor._id), q);
   const totals = { payable: 0, pending: 0, paid: 0 };
   const all = await DoctorEarning.aggregate<{ _id: string; total: number }>([
@@ -267,5 +293,5 @@ export async function myEarnings(ctx: ApiContext, q: { from?: string | null; to?
     { $group: { _id: '$status', total: { $sum: '$amount' } } },
   ]);
   for (const s of all) totals[s._id as keyof typeof totals] = rs(s.total);
-  return { doctor: { _id: String(doctor._id), name: doctor.name }, totals, lines, payouts };
+  return { doctor: { _id: String(doctor._id), name: doctor.name, testShare: doctor.commission?.diagnostics ?? null }, totals, lines, payouts };
 }

@@ -33,7 +33,21 @@ import { useBusinessSettings, useServices } from '@/features/opd/queries';
 import { printHtml } from '@/features/opd/printToken';
 import { labNo } from '@/features/lab/types';
 import { prescriptionHtml } from './printPrescription';
+import { OtSection } from './AdviseOt';
 import { emptyMedicine, type ConsultView, type MedicineForm, type RxForm, type SavedPrescription, type TemplateView } from './types';
+
+interface MedicineOption {
+  name: string;
+  genericName: string;
+  form: string;
+  urduName: string;
+}
+const FORM_ABBR: Record<string, string> = { Tablet: 'Tab', Capsule: 'Cap', Syrup: 'Syp', Suspension: 'Susp', Injection: 'Inj', Drip: 'Inf', Drops: 'Drops', Cream: 'Cream', Ointment: 'Oint', Sachet: 'Sachet', Inhaler: 'Inhaler', Suppository: 'Supp' };
+/** "Tab Panadol 500mg": the form prefix as doctors write it, unless the name already has one. */
+function rxName(o: MedicineOption): string {
+  const ab = FORM_ABBR[o.form];
+  return ab && !o.name.toLowerCase().startsWith(ab.toLowerCase()) ? `${ab} ${o.name}` : o.name;
+}
 
 const str = (v: unknown) => (v === undefined || v === null ? '' : String(v));
 
@@ -70,6 +84,11 @@ export function ConsultationPanel({ consult, doctorId, onFinished }: { consult: 
   const templates = useQuery({
     queryKey: ['rx-templates', doctorId],
     queryFn: () => api<TemplateView[]>(`/api/doctor-panel/templates?doctorId=${doctorId}`),
+  });
+  const { data: medicineOptions = [] } = useQuery({
+    queryKey: ['rx-medicines'],
+    queryFn: () => api<MedicineOption[]>('/api/doctor-panel/medicines'),
+    staleTime: 5 * 60_000,
   });
 
   const setV = (k: keyof RxForm['vitals'], v: string) => setRx((r) => ({ ...r, vitals: { ...r.vitals, [k]: v } }));
@@ -249,7 +268,43 @@ export function ConsultationPanel({ consult, doctorId, onFinished }: { consult: 
                   <Typography fontWeight={800} color="text.secondary" sx={{ width: 18 }}>
                     {i + 1}.
                   </Typography>
-                  <TextField size="small" fullWidth placeholder="Medicine name and strength, e.g. Tab Panadol 500mg" value={m.name} onChange={(e) => setMed(i, { name: e.target.value })} disabled={locked} />
+                  <Autocomplete<MedicineOption, false, false, true>
+                    freeSolo
+                    fullWidth
+                    size="small"
+                    disabled={locked}
+                    options={medicineOptions}
+                    inputValue={m.name}
+                    onInputChange={(_e, v, reason) => {
+                      if (reason === 'input' || reason === 'clear') setMed(i, { name: v });
+                    }}
+                    onChange={(_e, v) => {
+                      if (!v) return;
+                      if (typeof v === 'string') return setMed(i, { name: v });
+                      setMed(i, { name: rxName(v) });
+                    }}
+                    getOptionLabel={(o) => (typeof o === 'string' ? o : rxName(o))}
+                    filterOptions={(opts, st) => {
+                      const q = st.inputValue.trim().toLowerCase();
+                      if (!q) return opts.slice(0, 50);
+                      return opts.filter((o) => o.name.toLowerCase().includes(q) || o.genericName.toLowerCase().includes(q) || rxName(o).toLowerCase().includes(q)).slice(0, 50);
+                    }}
+                    renderOption={({ key, ...props }, o) => (
+                      <li key={key} {...props}>
+                        <Box>
+                          <Typography variant="body2" fontWeight={600}>
+                            {rxName(o)}
+                          </Typography>
+                          {o.genericName && (
+                            <Typography variant="caption" color="text.secondary">
+                              {o.genericName}
+                            </Typography>
+                          )}
+                        </Box>
+                      </li>
+                    )}
+                    renderInput={(params) => <TextField {...params} placeholder="Search medicine or type any name, e.g. Tab Panadol 500mg" />}
+                  />
                   <IconButton size="small" color="error" aria-label="Remove medicine" disabled={locked} onClick={() => setRx((r) => ({ ...r, medicines: r.medicines.length > 1 ? r.medicines.filter((_, j) => j !== i) : [emptyMedicine()] }))}>
                     <DeleteOutlineIcon fontSize="small" />
                   </IconButton>
@@ -313,6 +368,9 @@ export function ConsultationPanel({ consult, doctorId, onFinished }: { consult: 
           )}
         </Paper>
       </Box>
+
+      {/* Operation / OT: advise → OT schedules */}
+      <OtSection tokenId={t._id} cases={consult.otCases ?? []} locked={locked} sx={sectionSx} />
 
       {/* History */}
       {(consult.history.length > 0 || consult.labs.length > 0) && (

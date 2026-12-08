@@ -4,7 +4,7 @@
  */
 import { rs } from './money';
 
-export const TOKEN_TYPES = ['regular', 'priority', 'appointment', 'emergency', 'test_only'] as const;
+export const TOKEN_TYPES = ['regular', 'priority', 'appointment', 'emergency', 'test_only', 'xray'] as const;
 export type TokenType = (typeof TOKEN_TYPES)[number];
 export const TOKEN_TYPE_LABEL: Record<TokenType, string> = {
   regular: 'Regular',
@@ -12,7 +12,10 @@ export const TOKEN_TYPE_LABEL: Record<TokenType, string> = {
   appointment: 'Appointment',
   emergency: 'Emergency',
   test_only: 'Test Only',
+  xray: 'X-Ray',
 };
+/** Token types with no consultation: tests only (X-Ray tokens take X-Ray tests only, on their own number series). */
+export const isTestToken = (t: TokenType) => t === 'test_only' || t === 'xray';
 
 /** Handover statuses + CareFlow's Skipped. */
 export const TOKEN_STATUSES = ['waiting', 'called', 'with_doctor', 'done', 'skipped', 'cancelled'] as const;
@@ -202,3 +205,6 @@ export function ageLabel(p: { age?: number | null; ageUnit?: string | null }): s
   const unit = p.ageUnit === 'months' ? 'M' : p.ageUnit === 'days' ? 'D' : 'Y';
   return `${p.age}${unit}`;
 }
+
+/** Test names that are X-Rays even if saved under another type (to avoid adding them twice). */
+export const looksLikeXray = (name: string) => /x[\s.-]*ray|radiograph/i.test(name);

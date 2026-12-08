@@ -51,6 +51,6 @@ export function saleReceiptHtml(sale: SaleView, business: BusinessSettingsView):
   ${sale.reason ? `<div class="sm">Reason: ${esc(sale.reason)}</div>` : ''}
   <div class="rule"></div>
   <div class="c sm">${esc(business.settings.receiptFooter || 'Medicines once sold are returned only with this receipt.')}</div>
-  <div class="c sm">Powered by Carefellow</div>
+  <div class="c sm">Powered by CareFlow</div>
 </body></html>`;
 }

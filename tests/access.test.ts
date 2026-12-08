@@ -18,7 +18,11 @@ test('delete is off by default except for trusted roles', () => {
 test('new roles get their screens', () => {
   const hospital = { type: 'hospital' as const, settings: { manualPrescription: false } };
   assert.ok(effectiveModules({ role: 'procedure_coordinator' }, hospital).includes('ot'));
-  assert.ok(effectiveModules({ role: 'radiology_tech' }, hospital).includes('lab'));
+  // X-Ray staff get the X-Ray screen (own queue + tokens); Lab only when X-Ray is switched off.
+  assert.ok(effectiveModules({ role: 'radiology_tech' }, hospital).includes('xray'));
+  assert.ok(!effectiveModules({ role: 'radiology_tech' }, hospital).includes('lab'));
+  const noXray = { type: 'hospital' as const, settings: { manualPrescription: false, disabledModules: ['xray' as const] } };
+  assert.ok(effectiveModules({ role: 'radiology_tech' }, noXray).includes('lab'));
   assert.ok(effectiveModules({ role: 'medical_officer' }, hospital).includes('admissions'));
   assert.ok(!effectiveModules({ role: 'radiology_tech' }, hospital).includes('pharmacy'));
 });

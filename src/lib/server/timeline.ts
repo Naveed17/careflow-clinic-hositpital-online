@@ -47,7 +47,7 @@ export async function patientTimeline(ctx: ApiContext, patientId: string): Promi
     Prescription.find(q).sort({ createdAt: -1 }).limit(LIMIT).select('doctorId diagnosis medicines.name createdAt').lean(),
     has('pharmacy') ? Sale.find({ businessId: ctx.businessId, customerId: patient._id }).sort({ createdAt: -1 }).limit(LIMIT).select('invoiceNumber type grandTotal items.name createdAt admissionId').lean() : [],
     has('appointments') ? Appointment.find(q).sort({ date: -1 }).limit(LIMIT).select('date time doctorId status').lean() : [],
-    has('ot') || has('admissions') ? Procedure.find(q).sort({ scheduledAt: -1 }).limit(LIMIT).select('name scheduledAt status admissionId').lean() : [],
+    has('ot') || has('admissions') ? Procedure.find(q).sort({ scheduledAt: -1 }).limit(LIMIT).select('name scheduledAt status admissionId createdAt').lean() : [],
     ctx.session.sessionUser.permissions.canViewReports
       ? CashTransaction.find({ ...q, method: 'credit' }).sort({ at: -1 }).limit(LIMIT).select('direction amount at kind').lean()
       : [],
@@ -115,7 +115,7 @@ export async function patientTimeline(ctx: ApiContext, patientId: string): Promi
     events.push({ at: new Date(`${a.date}T${a.time}:00+05:00`), kind: 'appointment', title: `Appointment · ${dn(a.doctorId)} · ${a.time}`, detail: a.status });
   }
   for (const p of procs) {
-    events.push({ at: p.scheduledAt, kind: 'ot', title: `OT: ${p.name}`, detail: p.status, href: p.admissionId ? `/admissions/${p.admissionId}` : undefined });
+    events.push({ at: p.scheduledAt ?? p.createdAt, kind: 'ot', title: `OT: ${p.name}`, detail: p.status === 'requested' ? 'advised, awaiting OT schedule' : p.status, href: p.admissionId ? `/admissions/${p.admissionId}` : undefined });
   }
   for (const k of khata) {
     events.push({ at: k.at, kind: 'khata', title: k.direction === 'in' ? `Put on khata ${formatRs(k.amount)}` : `Khata cleared ${formatRs(k.amount)}` });

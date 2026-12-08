@@ -64,7 +64,7 @@ function SidebarContents({ onNavigate }: { onNavigate?: () => void }) {
         <Box
           component="img"
           src={user.business?.logo || '/brand/logo.png'}
-          alt={user.business?.name ?? 'Carefellow'}
+          alt={user.business?.name ?? 'CareFlow'}
           sx={{ width: '100%', height: '100%', objectFit: 'contain' }}
         />
       </Box>

@@ -7,6 +7,7 @@ import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined
 import MedicalServicesOutlinedIcon from '@mui/icons-material/MedicalServicesOutlined';
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
 import BiotechOutlinedIcon from '@mui/icons-material/BiotechOutlined';
+import AccessibilityNewOutlinedIcon from '@mui/icons-material/AccessibilityNewOutlined';
 import MedicationOutlinedIcon from '@mui/icons-material/MedicationOutlined';
 import HotelOutlinedIcon from '@mui/icons-material/HotelOutlined';
 import EmergencyOutlinedIcon from '@mui/icons-material/EmergencyOutlined';
@@ -51,6 +52,7 @@ const NAV_ITEMS: NavigationItem[] = [
   { module: 'ot', label: 'Dialysis', path: '/dialysis', icon: <WaterDropOutlinedIcon /> },
   { module: 'billing', label: 'Billing', path: '/billing', icon: <PaymentsOutlinedIcon /> },
   { module: 'lab', label: 'Lab', path: '/lab', icon: <BiotechOutlinedIcon /> },
+  { module: 'xray', label: 'X-Ray', path: '/xray', icon: <AccessibilityNewOutlinedIcon /> },
   { module: 'pharmacy', label: 'Pharmacy', path: '/pharmacy', icon: <MedicationOutlinedIcon /> },
   { module: 'cash_shifts', label: 'Cash Shifts', path: '/cash-shifts', icon: <PointOfSaleOutlinedIcon /> },
   { module: 'doctors', label: 'OPD Setup', path: '/opd-setup', icon: <LocalHospitalOutlinedIcon /> },
