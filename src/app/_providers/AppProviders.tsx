@@ -8,9 +8,10 @@ import { ColorModeContext, type ColorMode } from '@/theme/colorMode';
 import { ThemeRegistry } from '@/theme/ThemeRegistry';
 import { AppToastHost } from '@/components/AppToast';
 import { COLOR_MODE_COOKIE } from '@/lib/prefs';
+import type { AppBrand } from '@/theme/brand';
 
 /** Same provider stack as CareFlow: color mode → theme → query client → date pickers. */
-export function AppProviders({ children, initialMode }: { children: ReactNode; initialMode: ColorMode }) {
+export function AppProviders({ children, initialMode, brand }: { children: ReactNode; initialMode: ColorMode; brand?: AppBrand }) {
   const [mode, setMode] = useState<ColorMode>(initialMode);
 
   const [queryClient] = useState(
@@ -38,7 +39,7 @@ export function AppProviders({ children, initialMode }: { children: ReactNode; i
 
   return (
     <ColorModeContext.Provider value={colorMode}>
-      <ThemeRegistry>
+      <ThemeRegistry brand={brand}>
         <QueryClientProvider client={queryClient}>
           <LocalizationProvider dateAdapter={AdapterDateFns}>
             {children}

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_PRIMARY, DEFAULT_SECONDARY, tint } from '@/lib/printBrand';
 import { fileToPrintLogoDataUrl, logoMainColors } from '@/utils/avatarImage';
 
-const PRESETS: { name: string; hex: string }[] = [
+export const PRESETS: { name: string; hex: string }[] = [
   { name: 'Teal (default)', hex: DEFAULT_PRIMARY },
   { name: 'Navy (default)', hex: DEFAULT_SECONDARY },
   { name: 'Red', hex: '#c62828' },
@@ -18,7 +18,7 @@ const PRESETS: { name: string; hex: string }[] = [
   { name: 'Black', hex: '#222222' },
 ];
 
-function ColorPicker({ label, value, onChange, swatches, disabled }: { label: string; value: string; onChange: (v: string) => void; swatches: { name: string; hex: string }[]; disabled?: boolean }) {
+export function ColorPicker({ label, value, onChange, swatches, disabled }: { label: string; value: string; onChange: (v: string) => void; swatches: { name: string; hex: string }[]; disabled?: boolean }) {
   return (
     <Box>
       <Typography variant="body2" fontWeight={700} sx={{ mb: 1 }}>

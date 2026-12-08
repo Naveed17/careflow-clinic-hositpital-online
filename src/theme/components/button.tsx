@@ -5,7 +5,7 @@ export const MuiButton = {
   defaultProps: { disableElevation: true },
   styleOverrides: {
     root: { borderRadius: 12, textTransform: 'none', fontWeight: 600 },
-    contained: { boxShadow: '0 2px 8px rgba(22, 163, 74, 0.25)' },
+    contained: { boxShadow: '0 2px 8px rgba(var(--mui-palette-primary-mainChannel) / 0.25)' },
     sizeSmall: { padding: '6px 16px' },
     sizeMedium: { padding: '8px 20px' },
     sizeLarge: { padding: '11px 24px' },

@@ -14,6 +14,7 @@ import { useSession } from '@/app/_providers/SessionContext';
 import { BranchesSection } from '@/features/branches/BranchesSection';
 import { PhoneField } from '@/components/PkFields';
 import { BrandingSection } from '@/features/settings/BrandingSection';
+import { AppThemeSection } from '@/features/settings/AppThemeSection';
 import { DEFAULT_PRIMARY, DEFAULT_SECONDARY } from '@/lib/printBrand';
 import { useRouter } from 'next/navigation';
 
@@ -51,6 +52,8 @@ function SettingsForm({ initial }: { initial: BusinessSettingsView }) {
     printerWidth: s.printerWidth ?? '80mm',
     printPrimaryColor: s.printPrimaryColor ?? DEFAULT_PRIMARY,
     printSecondaryColor: s.printSecondaryColor ?? DEFAULT_SECONDARY,
+    appPrimaryColor: s.appPrimaryColor ?? '',
+    appSecondaryColor: s.appSecondaryColor ?? '',
     consentText: s.consentText ?? '',
     requirePatientPhone: s.requirePatientPhone !== false,
     manualPrescription: s.manualPrescription !== false,
@@ -111,7 +114,7 @@ function SettingsForm({ initial }: { initial: BusinessSettingsView }) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['settings'] });
       setLogoChanged(false);
-      // Sidebar and TV screen read the logo from the session.
+      // Sidebar and TV screen read the logo from the session; the theme reads the app colours.
       router.refresh();
       showAppToast({ type: 'success', message: 'Settings saved' });
     },
@@ -174,6 +177,18 @@ function SettingsForm({ initial }: { initial: BusinessSettingsView }) {
           onPrimary={(v) => set('printPrimaryColor', v)}
           onSecondary={(v) => set('printSecondaryColor', v)}
           hospitalName={f.name}
+          disabled={!isOwner}
+        />
+      </Section>
+
+      <Section title="App colours" subtitle="Make CareFlow look like your brand: menu, buttons, links and tables use these colours. Optional.">
+        <AppThemeSection
+          primary={f.appPrimaryColor}
+          secondary={f.appSecondaryColor}
+          onPrimary={(v) => set('appPrimaryColor', v)}
+          onSecondary={(v) => set('appSecondaryColor', v)}
+          printPrimary={f.printPrimaryColor}
+          printSecondary={f.printSecondaryColor}
           disabled={!isOwner}
         />
       </Section>

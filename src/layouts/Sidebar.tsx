@@ -31,7 +31,7 @@ function SidebarContents({ onNavigate }: { onNavigate?: () => void }) {
     borderRadius: '12px',
     color: active ? 'primary.contrastText' : 'text.secondary',
     bgcolor: active ? 'primary.main' : 'transparent',
-    boxShadow: active ? '0 4px 12px rgba(22,163,74,0.35)' : 'none',
+    boxShadow: active ? `0 4px 12px ${alpha(theme.palette.primary.main, 0.35)}` : 'none',
     transition: 'all 0.18s ease',
     '&:hover': {
       bgcolor: active ? 'primary.main' : alpha(theme.palette.text.primary, 0.06),

@@ -18,6 +18,9 @@ const settingsSchema = new Schema(
     /** Colours on A4 prints (lab report, discharge, bills): headings, bands, table heads. */
     printPrimaryColor: { type: String, default: '#1d7480' },
     printSecondaryColor: { type: String, default: '#12364a' },
+    /** Optional app theme colours (buttons, menu, links). Empty = CareFlow default green/blue. */
+    appPrimaryColor: { type: String, default: '' },
+    appSecondaryColor: { type: String, default: '' },
     whatsappNumber: String,
     showCashierOnReceipt: { type: Boolean, default: true },
     showCustomerOnReceipt: { type: Boolean, default: true },

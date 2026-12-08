@@ -20,6 +20,9 @@ const settingsSchema = z
     printerWidth: z.enum(['58mm', '80mm']),
     printPrimaryColor: z.string().regex(HEX, 'pick a colour'),
     printSecondaryColor: z.string().regex(HEX, 'pick a colour'),
+    /** App theme colours; "" = CareFlow default. */
+    appPrimaryColor: z.union([z.literal(''), z.string().regex(HEX, 'pick a colour')]),
+    appSecondaryColor: z.union([z.literal(''), z.string().regex(HEX, 'pick a colour')]),
     /** Logo as an image data URL (resized in the browser); "" removes it. */
     logo: z.union([z.literal(''), z.string().max(700_000, 'logo image is too large').regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'logo must be a PNG, JPG or WebP image')]),
     consentText: opt(500),
@@ -64,7 +67,7 @@ const settingsSchema = z
   .partial();
 
 const SETTING_KEYS = [
-  'receiptHeader', 'receiptFooter', 'printerWidth', 'printPrimaryColor', 'printSecondaryColor', 'consentText', 'requirePatientPhone', 'mrNumberStart',
+  'receiptHeader', 'receiptFooter', 'printerWidth', 'printPrimaryColor', 'printSecondaryColor', 'appPrimaryColor', 'appSecondaryColor', 'consentText', 'requirePatientPhone', 'mrNumberStart',
   'treatmentNumberStart', 'tokenNumbering', 'simplifiedBilling', 'manualPrescription', 'requireCashShift', 'govtCardOpd',
   'govtCardSchemeName', 'disabledModules', 'govtCardIpd', 'roomChargeRule', 'erFee',
   'bedAfterDischarge', 'gatePass', 'requireFullPaymentAtDischarge', 'maxIpdVisitsPerDoctorPerDay',

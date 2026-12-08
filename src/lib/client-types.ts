@@ -127,6 +127,8 @@ export interface BusinessSettingsView {
     printerWidth?: '58mm' | '80mm';
     printPrimaryColor?: string;
     printSecondaryColor?: string;
+    appPrimaryColor?: string;
+    appSecondaryColor?: string;
     showCashierOnReceipt?: boolean;
     showCustomerOnReceipt?: boolean;
     expiryAlertDays?: number;

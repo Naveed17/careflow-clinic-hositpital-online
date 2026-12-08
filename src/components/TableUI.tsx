@@ -36,7 +36,7 @@ export const tableSx = {
     '& .MuiTableCell-head': {
       fontSize: 10.5,
       fontWeight: 800,
-      color: (theme: Theme) => (theme.palette.mode === 'dark' ? '#86efac' : 'primary.dark'),
+      color: (theme: Theme) => (theme.palette.mode === 'dark' ? theme.palette.primary.light : theme.palette.primary.dark),
       textTransform: 'uppercase',
       letterSpacing: '0.06em',
       py: 1.75,
@@ -48,8 +48,8 @@ export const tableSx = {
       zIndex: 10,
       bgcolor: (theme: Theme) =>
         theme.palette.mode === 'dark'
-          ? 'rgba(20, 83, 45, 0.70)'
-          : 'rgba(236, 253, 243, 0.70)',
+          ? alpha(theme.palette.primary.dark, 0.28)
+          : alpha(theme.palette.primary.main, 0.07),
       backdropFilter: 'blur(12px)',
       WebkitBackdropFilter: 'blur(12px)',
       whiteSpace: 'nowrap',

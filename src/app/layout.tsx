@@ -10,6 +10,7 @@ import './globals.css';
 import { AppProviders } from './_providers/AppProviders';
 import { COLOR_MODE_COOKIE } from '@/lib/prefs';
 import { ServiceWorkerRegistrar } from '@/components/Pwa';
+import { resolveAppBrand } from '@/lib/server/session';
 
 export const metadata: Metadata = {
   title: { default: 'CareFlow', template: '%s · CareFlow' },
@@ -28,12 +29,14 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const initialMode = (await cookies()).get(COLOR_MODE_COOKIE)?.value === 'dark' ? 'dark' : 'light';
+  // Business app colours (Settings → App colours); CareFlow default when none or signed out.
+  const brand = await resolveAppBrand();
 
   return (
     <html lang="en" suppressHydrationWarning>
       <body>
         <AppRouterCacheProvider options={{ key: 'css' }}>
-          <AppProviders initialMode={initialMode}>{children}</AppProviders>
+          <AppProviders initialMode={initialMode} brand={brand}>{children}</AppProviders>
           <ServiceWorkerRegistrar />
         </AppRouterCacheProvider>
       </body>
