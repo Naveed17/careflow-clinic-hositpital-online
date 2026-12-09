@@ -1,6 +1,7 @@
 'use client';
 
 import AddOutlinedIcon from '@mui/icons-material/AddOutlined';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import {
   Alert,
@@ -72,6 +73,13 @@ function DoctorDialog({ doctor, departments, onClose }: { doctor: DoctorView | n
       COMMISSION_CATEGORIES.map((c) => [c, { type: doctor?.commission?.[c]?.type ?? 'percent', value: doctor?.commission?.[c]?.value ? String(doctor.commission[c]!.value) : '' }]),
     ) as Record<CommissionCategory, { type: 'percent' | 'fixed'; value: string }>,
   );
+  // Tests the doctor performs himself (ECG, Echo, ETT, USG…) with his share on each.
+  const { data: allServices = [] } = useServices();
+  const [tests, setTests] = useState<{ serviceId: string; type: 'percent' | 'fixed'; value: string }[]>(
+    () => doctor?.testShares?.map((t) => ({ serviceId: t.serviceId, type: t.type, value: String(t.value) })) ?? [],
+  );
+  const testOptions = allServices.filter((x) => x.category !== 'procedure').sort((a, b) => Number(b.category === 'other') - Number(a.category === 'other') || a.name.localeCompare(b.name));
+  const testsBad = tests.some((t) => t.serviceId && t.type === 'percent' && Number(t.value) > 100);
   // Same hours every selected day (CareFlow's weekly template).
   const firstSlot = doctor?.schedule[0];
   const [days, setDays] = useState<number[]>(doctor?.schedule.map((s) => s.dayOfWeek) ?? [1, 2, 3, 4, 5, 6]);
@@ -88,6 +96,7 @@ function DoctorDialog({ doctor, departments, onClose }: { doctor: DoctorView | n
           COMMISSION_CATEGORIES.filter((c) => Number(rules[c].value) > 0).map((c) => [c, { type: rules[c].type, value: Number(rules[c].value) }]),
         ),
         consultationFee: Number(form.consultationFee || 0),
+        testShares: tests.filter((t) => t.serviceId && Number(t.value) > 0).map((t) => ({ serviceId: t.serviceId, type: t.type, value: Number(t.value) })),
         schedule: days.sort().map((d) => ({ dayOfWeek: d, startTime: start, endTime: end })),
       };
       return doctor ? api(`/api/doctors/${doctor._id}`, { method: 'PATCH', body }) : api('/api/doctors', { body });
@@ -172,6 +181,57 @@ function DoctorDialog({ doctor, departments, onClose }: { doctor: DoctorView | n
               </Box>
             </Box>
           )}
+          {!form.isOwner && !form.shareOnly && (
+            <Box>
+              <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                Tests this doctor performs himself (ECG, Echo, ETT, Ultrasound…) and his share on each
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                When he orders one of these (in his consultation, or as &quot;Ordered by&quot; on a test token at reception), he earns this share; the hospital keeps the rest.
+              </Typography>
+              <Stack spacing={1} sx={{ mt: 1 }}>
+                {tests.map((t, i) => {
+                  const svc = allServices.find((x) => x._id === t.serviceId);
+                  const hospital = svc && Number(t.value) > 0 ? (t.type === 'percent' ? Math.round(svc.price * (1 - Number(t.value) / 100)) : svc.price - Number(t.value)) : null;
+                  return (
+                    <Stack key={i} direction="row" spacing={1} alignItems="flex-start">
+                      <TextField
+                        select
+                        size="small"
+                        label="Test"
+                        value={t.serviceId}
+                        onChange={(e) => setTests(tests.map((x, j) => (j === i ? { ...x, serviceId: e.target.value } : x)))}
+                        helperText={svc ? `Rs ${svc.price}${hospital !== null ? ` · hospital keeps Rs ${hospital}` : ''}` : ' '}
+                        sx={{ flex: 1, minWidth: 0 }}
+                      >
+                        {testOptions.map((x) => (
+                          <MenuItem key={x._id} value={x._id} disabled={tests.some((y, j) => j !== i && y.serviceId === x._id)}>
+                            {x.name} · Rs {x.price}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                      <TextField size="small" type="number" label="Share" value={t.value} error={t.type === 'percent' && Number(t.value) > 100} onChange={(e) => setTests(tests.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} sx={{ width: 90 }} />
+                      <TextField size="small" select value={t.type} onChange={(e) => setTests(tests.map((x, j) => (j === i ? { ...x, type: e.target.value as 'percent' | 'fixed' } : x)))} sx={{ width: 76 }}>
+                        <MenuItem value="percent">%</MenuItem>
+                        <MenuItem value="fixed">Rs</MenuItem>
+                      </TextField>
+                      <IconButton size="small" onClick={() => setTests(tests.filter((_, j) => j !== i))} aria-label="Remove test">
+                        <DeleteOutlineIcon fontSize="small" />
+                      </IconButton>
+                    </Stack>
+                  );
+                })}
+                <Button size="small" startIcon={<AddOutlinedIcon />} onClick={() => setTests([...tests, { serviceId: '', type: 'percent', value: '' }])} sx={{ alignSelf: 'flex-start' }}>
+                  Add test
+                </Button>
+                {testOptions.length === 0 && (
+                  <Typography variant="caption" color="warning.main">
+                    Add the tests first under Tests &amp; services (Type: Other / doctor test).
+                  </Typography>
+                )}
+              </Stack>
+            </Box>
+          )}
           {doctor && <FormControlLabel control={<Switch checked={form.isActive} onChange={(e) => set('isActive', e.target.checked)} />} label="Active" />}
         </Stack>
       </DialogContent>
@@ -179,7 +239,7 @@ function DoctorDialog({ doctor, departments, onClose }: { doctor: DoctorView | n
         <Button onClick={onClose} sx={dialogCancelBtnSx}>
           Cancel
         </Button>
-        <SubmitButton loading={mutation.isPending} disabled={form.name.trim().length < 2} onClick={() => mutation.mutate()}>
+        <SubmitButton loading={mutation.isPending} disabled={form.name.trim().length < 2 || testsBad} onClick={() => mutation.mutate()}>
           Save
         </SubmitButton>
       </DialogActions>
@@ -257,11 +317,22 @@ function ServiceDialog({ service, doctors, onClose }: { service: ServiceView | n
     category: service?.category ?? 'lab',
     price: String(service?.price ?? ''),
     earningDoctorId: service?.earningDoctorId ?? '',
+    shareType: (service?.share?.type ?? 'percent') as 'percent' | 'fixed',
+    shareValue: service?.share?.value ? String(service.share.value) : '',
     isActive: service?.isActive ?? true,
   });
+  const earner = doctors.find((d) => d._id === form.earningDoctorId);
+  const shareTooHigh = form.shareType === 'percent' && Number(form.shareValue) > 100;
   const mutation = useMutation({
     mutationFn: () => {
-      const body = { ...form, price: Number(form.price || 0), earningDoctorId: form.earningDoctorId || undefined };
+      const { shareType, shareValue, ...rest } = form;
+      const body = {
+        ...rest,
+        price: Number(rest.price || 0),
+        earningDoctorId: rest.earningDoctorId || (service?.earningDoctorId ? null : undefined),
+        // This test's own share for the performer; cleared when empty or nobody performs it.
+        share: rest.earningDoctorId && Number(shareValue) > 0 ? { type: shareType, value: Number(shareValue) } : service?.share ? null : undefined,
+      };
       return service ? api(`/api/services/${service._id}`, { method: 'PATCH', body }) : api('/api/services', { body });
     },
     onSuccess: () => {
@@ -288,19 +359,55 @@ function ServiceDialog({ service, doctors, onClose }: { service: ServiceView | n
               <MenuItem value="lab">Lab test</MenuItem>
               <MenuItem value="radiology">X-Ray / Radiology</MenuItem>
               <MenuItem value="procedure">Procedure</MenuItem>
-              <MenuItem value="other">Other</MenuItem>
+              <MenuItem value="other">Other / doctor test (ECG, Echo, ETT, USG…)</MenuItem>
             </TextField>
             <TextField label="Price (Rs)" type="number" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
           </Box>
           <TextField label="Short name (optional)" value={form.shortName} onChange={(e) => setForm({ ...form, shortName: e.target.value })} />
-          <TextField select label="Share goes to (optional)" value={form.earningDoctorId} onChange={(e) => setForm({ ...form, earningDoctorId: e.target.value })} helperText="Who performs it, e.g. X-Ray staff or radiologist. The referring doctor's share is set on the doctor (Referred tests).">
-            <MenuItem value="">None</MenuItem>
+          <TextField
+            select
+            label="Performed by / share goes to (optional)"
+            value={form.earningDoctorId}
+            onChange={(e) => setForm({ ...form, earningDoctorId: e.target.value })}
+            helperText="Lab or X-Ray staff who always does this test. For doctor tests (ECG, Echo, ETT, USG) leave this empty and add the test on each doctor (Doctors → Tests this doctor performs): whoever orders it earns his own share."
+          >
+            <MenuItem value="">None (hospital keeps all)</MenuItem>
             {doctors.map((d) => (
               <MenuItem key={d._id} value={d._id}>
                 {d.name}
+                {d.shareOnly ? ` (${d.shareDept === 'lab' ? 'Lab' : 'X-Ray'} staff)` : d.specialization ? ` · ${d.specialization}` : ''}
               </MenuItem>
             ))}
           </TextField>
+          {earner && (
+            <Box>
+              <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                {earner.name}&apos;s share on this test
+              </Typography>
+              <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+                <TextField
+                  size="small"
+                  type="number"
+                  label={form.shareType === 'percent' ? 'Percent' : 'Amount (Rs)'}
+                  value={form.shareValue}
+                  onChange={(e) => setForm({ ...form, shareValue: e.target.value })}
+                  error={shareTooHigh}
+                  helperText={
+                    shareTooHigh
+                      ? 'Percent can be at most 100'
+                      : form.shareValue
+                        ? `Hospital keeps the rest${form.price && form.shareType === 'percent' ? ` (Rs ${Math.round(Number(form.price) * (1 - Number(form.shareValue) / 100))} of Rs ${form.price})` : ''}`
+                        : `Empty = ${earner.name}'s general test rate${earner.commission?.diagnostics?.value ? ` (${earner.commission.diagnostics.type === 'percent' ? `${earner.commission.diagnostics.value}%` : `Rs ${earner.commission.diagnostics.value}`})` : ' (none set)'}`
+                  }
+                  sx={{ flex: 1 }}
+                />
+                <TextField size="small" select value={form.shareType} onChange={(e) => setForm({ ...form, shareType: e.target.value as 'percent' | 'fixed' })} sx={{ width: 120 }}>
+                  <MenuItem value="percent">% percent</MenuItem>
+                  <MenuItem value="fixed">Rs fixed</MenuItem>
+                </TextField>
+              </Stack>
+            </Box>
+          )}
           {service && <FormControlLabel control={<Switch checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />} label="Active" />}
         </Stack>
       </DialogContent>
@@ -308,7 +415,7 @@ function ServiceDialog({ service, doctors, onClose }: { service: ServiceView | n
         <Button onClick={onClose} sx={dialogCancelBtnSx}>
           Cancel
         </Button>
-        <SubmitButton loading={mutation.isPending} disabled={form.name.trim().length < 2 || form.price === ''} onClick={() => mutation.mutate()}>
+        <SubmitButton loading={mutation.isPending} disabled={form.name.trim().length < 2 || form.price === '' || shareTooHigh} onClick={() => mutation.mutate()}>
           Save
         </SubmitButton>
       </DialogActions>
@@ -324,6 +431,12 @@ export default function DoctorsPage() {
   const canEdit = user.role === 'owner' || user.role === 'manager';
   const [tab, setTab] = useState<'doctors' | 'departments' | 'services'>('doctors');
   const doctors = useDoctors(true);
+  const rateText = (r?: { type?: string; value?: number } | null) => (r?.value ? (r.type === 'fixed' ? `Rs ${r.value}` : `${r.value}%`) : 'no share');
+  const shareText = (sv: ServiceView) => {
+    const d = (doctors.data ?? []).find((x) => x._id === sv.earningDoctorId);
+    if (!sv.earningDoctorId) return '—';
+    return `${d?.name ?? '—'} · ${rateText(sv.share ?? d?.commission?.diagnostics)}${sv.share?.value ? '' : ' (general rate)'}`;
+  };
   const departments = useDepartments(true);
   const services = useServices(true);
   const [doctorDlg, setDoctorDlg] = useState<DoctorView | null | 'new'>(null);
@@ -412,6 +525,18 @@ export default function DoctorsPage() {
                               <Typography variant="caption" color="text.secondary">
                                 {[d.qualification, d.specialization, d.pmdcNumber && `PMDC ${d.pmdcNumber}`].filter(Boolean).join(' · ') || '—'}
                               </Typography>
+                              {(() => {
+                                // Tests this person performs, with their share on each (ECG 30%, Echo 50%…).
+                                const mine = (services.data ?? []).filter((x) => x.earningDoctorId === d._id && x.isActive);
+                                if (!mine.length) return null;
+                                return (
+                                  <Typography variant="caption" color="primary.main" sx={{ display: 'block', fontWeight: 600 }}>
+                                    {mine.length > 6
+                                      ? `Share on ${mine.length} tests`
+                                      : `Tests: ${mine.map((x) => `${x.name} ${rateText(x.share ?? d.commission?.diagnostics)}`).join(', ')}`}
+                                  </Typography>
+                                );
+                              })()}
                             </Box>
                           </Stack>
                         </TableCell>
@@ -487,6 +612,7 @@ export default function DoctorsPage() {
                   <TableRow>
                     <TableCell>Name</TableCell>
                     <TableCell>Type</TableCell>
+                    <TableCell>Performed by · share</TableCell>
                     <TableCell align="right">Price</TableCell>
                     <TableCell align="right" />
                   </TableRow>
@@ -496,6 +622,7 @@ export default function DoctorsPage() {
                     <TableRow key={s._id} sx={{ ...tableSx.row, opacity: s.isActive ? 1 : 0.5 }}>
                       <TableCell sx={{ fontWeight: 700 }}>{s.name}</TableCell>
                       <TableCell sx={{ textTransform: 'capitalize' }}>{s.category === 'radiology' ? 'X-Ray / Radiology' : s.category}</TableCell>
+                      <TableCell sx={{ fontSize: 13 }}>{shareText(s)}</TableCell>
                       <TableCell align="right" sx={{ fontWeight: 700 }}>
                         {formatRs(s.price)}
                       </TableCell>
@@ -510,7 +637,7 @@ export default function DoctorsPage() {
                   ))}
                   {services.data?.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={4} align="center" sx={{ py: 5, color: 'text.secondary' }}>
+                      <TableCell colSpan={5} align="center" sx={{ py: 5, color: 'text.secondary' }}>
                         No tests or services yet.
                       </TableCell>
                     </TableRow>

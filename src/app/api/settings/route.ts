@@ -55,8 +55,7 @@ const settingsSchema = z
     // Pharmacy
     lowStockThreshold: z.coerce.number().int().min(0).max(100000),
     expiryAlertDays: z.coerce.number().int().min(0).max(730),
-    // Dialysis / staff (phases 8, 11)
-    dialyzerMaxReuse: z.coerce.number().int().min(1).max(30),
+    // Staff (phase 11)
     lateGraceMinutes: z.coerce.number().int().min(0).max(120),
     latesPerDayCut: z.coerce.number().int().min(0).max(31),
     // Lab report footer (phase 9)
@@ -72,7 +71,7 @@ const SETTING_KEYS = [
   'govtCardSchemeName', 'disabledModules', 'govtCardIpd', 'roomChargeRule', 'erFee',
   'bedAfterDischarge', 'gatePass', 'requireFullPaymentAtDischarge', 'maxIpdVisitsPerDoctorPerDay',
   'enableTestSlip', 'enableMedicineReceipt', 'commissionDiscountMode', 'commissionPayableOn', 'payoutCycle',
-  'lowStockThreshold', 'expiryAlertDays', 'labSignatories', 'dialyzerMaxReuse', 'lateGraceMinutes', 'latesPerDayCut',
+  'lowStockThreshold', 'expiryAlertDays', 'labSignatories', 'lateGraceMinutes', 'latesPerDayCut',
 ] as const;
 
 export const GET = withApi({}, async (_req, ctx) => {

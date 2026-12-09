@@ -130,7 +130,7 @@ function UserDialog({ user, branches, onClose }: { user: UserRow | null; branche
         branchId,
         moduleAccess: customModules && role !== 'owner' ? modules : [],
         permissions: customPerms && !trusted ? perms : null,
-        doctorId: role === 'doctor' || role === 'radiology_tech' ? doctorId || null : null,
+        doctorId: role === 'doctor' || role === 'radiology_tech' || role === 'lab_tech' ? doctorId || null : null,
       };
       return user
         ? api(`/api/users/${user._id}`, { method: 'PATCH', body: { ...body, isActive, newPassword: password || undefined } })
@@ -183,16 +183,24 @@ function UserDialog({ user, branches, onClose }: { user: UserRow | null; branche
                 </MenuItem>
               ))}
             </TextField>
-            {(role === 'doctor' || role === 'radiology_tech') && (
+            {(role === 'doctor' || role === 'radiology_tech' || role === 'lab_tech') && (
               <TextField
                 select
-                label={role === 'doctor' ? 'Doctor record' : 'X-Ray staff profile'}
+                label={role === 'doctor' ? 'Doctor record' : role === 'lab_tech' ? 'Lab staff profile' : 'X-Ray staff profile'}
                 value={doctorId}
                 onChange={(e) => setDoctorId(e.target.value)}
-                helperText={role === 'doctor' ? 'Links this login to a doctor, so they see only their own queue' : 'Links this login to their X-Ray share, so they see their own earnings (add the profile on the X-Ray page)'}
+                helperText={
+                  role === 'doctor'
+                    ? 'Links this login to a doctor, so they see only their own queue'
+                    : role === 'lab_tech'
+                      ? 'Links this login to their Lab share, so they see their own earnings (add the profile on Lab → Lab staff & share)'
+                      : 'Links this login to their X-Ray share, so they see their own earnings (add the profile on the X-Ray page)'
+                }
               >
                 <MenuItem value="">Not linked</MenuItem>
-                {doctors.filter((d) => (role === 'radiology_tech' ? d.shareOnly : !d.shareOnly)).map((d) => (
+                {doctors
+                  .filter((d) => (role === 'doctor' ? !d.shareOnly : d.shareOnly && (role === 'lab_tech' ? d.shareDept === 'lab' : d.shareDept !== 'lab')))
+                  .map((d) => (
                   <MenuItem key={d._id} value={d._id}>
                     {d.name}
                   </MenuItem>

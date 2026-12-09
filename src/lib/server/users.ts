@@ -91,11 +91,11 @@ async function linkDoctor(ctx: ApiContext, userId: mongoose.Types.ObjectId, role
   if (doctorId === undefined) return;
   // A user is linked to at most one doctor record.
   await Doctor.updateMany({ businessId: ctx.businessId, userId }, { $unset: { userId: 1 } });
-  if (doctorId && (role === 'doctor' || role === 'radiology_tech')) {
-    // Doctor → doctor record; X-Ray technician → their X-Ray staff profile (for share / My share).
-    const filter = { _id: doctorId, businessId: ctx.businessId, ...(role === 'radiology_tech' ? { shareOnly: true } : {}) };
+  if (doctorId && (role === 'doctor' || role === 'radiology_tech' || role === 'lab_tech')) {
+    // Doctor → doctor record; X-Ray / Lab technician → their staff share profile (for share / My share).
+    const filter = { _id: doctorId, businessId: ctx.businessId, ...(role === 'doctor' ? {} : { shareOnly: true }) };
     const res = await Doctor.updateOne(filter, { $set: { userId } });
-    if (res.matchedCount === 0) throw new ApiError(400, role === 'radiology_tech' ? 'X-Ray staff profile not found.' : 'Doctor record not found.');
+    if (res.matchedCount === 0) throw new ApiError(400, role === 'radiology_tech' ? 'X-Ray staff profile not found.' : role === 'lab_tech' ? 'Lab staff profile not found.' : 'Doctor record not found.');
   }
 }
 
@@ -203,7 +203,7 @@ export async function updateUser(ctx: ApiContext, id: string, input: z.infer<typ
     user.passwordChangedAt = new Date(); // logs them out everywhere
   }
   await user.save();
-  await linkDoctor(ctx, user._id, input.role, input.role === 'doctor' || input.role === 'radiology_tech' ? input.doctorId : null);
+  await linkDoctor(ctx, user._id, input.role, input.role === 'doctor' || input.role === 'radiology_tech' || input.role === 'lab_tech' ? input.doctorId : null);
 
   await writeAudit(ctx, {
     action: input.newPassword ? 'user.update_password_reset' : 'user.update',

@@ -34,11 +34,18 @@ const doctorSchema = new Schema(
     isOwner: { type: Boolean, default: false },
     /** Share partner only (e.g. X-Ray operator): earns test shares, never shown as an OPD / IPD doctor. */
     shareOnly: { type: Boolean, default: false },
+    /** Which department a share partner belongs to (Lab staff / X-Ray staff). Empty on old records = X-Ray. */
+    shareDept: { type: String, enum: ['xray', 'lab'] },
     avatar: String,
     signatureUrl: String,
     schedule: { type: [scheduleSchema], default: [] },
     /** Commission rule per category (handover 6.11): { opd: { type: 'percent', value: 50 }, … }. */
     commission: { type: Schema.Types.Mixed, default: () => ({}) },
+    /**
+     * Tests this doctor performs himself (ECG, Echo, ETT, USG…) and his share on each.
+     * The doctor who orders such a test (consultation, or "Ordered by" on a test token) earns it.
+     */
+    testShares: { type: [{ serviceId: { type: Schema.Types.ObjectId, ref: 'Service' }, type: { type: String, enum: ['percent', 'fixed'] }, value: Number, _id: false }], default: [] },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true },
@@ -60,10 +67,12 @@ export interface DoctorDoc {
   consultationFee: number;
   isOwner: boolean;
   shareOnly?: boolean;
+  shareDept?: 'xray' | 'lab';
   avatar?: string;
   signatureUrl?: string;
   schedule: { dayOfWeek: number; startTime: string; endTime: string }[];
   commission?: CommissionRules;
+  testShares?: { serviceId: mongoose.Types.ObjectId; type: 'percent' | 'fixed'; value: number }[];
   isActive: boolean;
 }
 export const Doctor: Model<DoctorDoc> = defineModel<DoctorDoc>('Doctor', doctorSchema);

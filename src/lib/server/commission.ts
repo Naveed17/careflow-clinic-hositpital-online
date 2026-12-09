@@ -66,6 +66,19 @@ export async function syncEarnings(ctx: ApiContext, src: SourceIn, session?: Cli
       if (l.kind === 'service' && l.serviceId && diag.has(String(l.serviceId))) lines.push({ l, category: 'referral', doctorId: src.referrerId });
     }
   }
+  // Doctor tests (ECG, Echo, ETT, USG…): nobody fixed on the line, and the ordering doctor
+  // performs this test himself → he earns his own rate for it.
+  const perfRule = new Map<string, CommissionRule>();
+  if (src.referrerId) {
+    const ref = await Doctor.findOne({ _id: src.referrerId, businessId: ctx.businessId }).select('testShares').session(session ?? null).lean();
+    const mine = new Map((ref?.testShares ?? []).filter((t) => t.value > 0).map((t) => [String(t.serviceId), { type: t.type, value: t.value } as CommissionRule]));
+    for (const l of src.lines) {
+      const rule = l.kind === 'service' && !l.doctorId && l.serviceId ? mine.get(String(l.serviceId)) : undefined;
+      if (!rule) continue;
+      lines.push({ l, category: 'diagnostics', doctorId: src.referrerId });
+      perfRule.set(`${String(l._id)}:${String(src.referrerId)}`, rule);
+    }
+  }
   const existing = await DoctorEarning.find({ businessId: ctx.businessId, sourceType: src.type, sourceId: src.id })
     .sort({ createdAt: 1 })
     .session(session ?? null)
@@ -77,6 +90,13 @@ export async function syncEarnings(ctx: ApiContext, src: SourceIn, session?: Cli
     .session(session ?? null)
     .lean();
   const docById = new Map(doctors.map((d) => [String(d._id), d]));
+  // Per-test share for the performer (e.g. ECG 30%, Echo 50%) beats their Diagnostics rate.
+  const perfSvcIds = lines.filter((x) => x.category === 'diagnostics' && x.l.serviceId).map((x) => x.l.serviceId!);
+  const testShare = new Map(
+    perfSvcIds.length
+      ? (await Service.find({ _id: { $in: perfSvcIds }, 'share.value': { $gt: 0 } }).select('share').session(session ?? null).lean()).map((sv) => [String(sv._id), sv.share as CommissionRule])
+      : [],
+  );
   // One running total per charge line AND kind of share (a test line can carry a performer and a referral share).
   const key = (lineId: unknown, category: string) => `${String(lineId)}:${category === 'referral' ? 'referral' : 'main'}`;
   const byLine = new Map<string, DoctorEarningDoc[]>();
@@ -92,7 +112,9 @@ export async function syncEarnings(ctx: ApiContext, src: SourceIn, session?: Cli
       ? { type: prior[0].ruleType, value: prior[0].ruleValue ?? 0 }
       : doctor.isOwner
         ? undefined
-        : doctor.commission?.[category!];
+        : category === 'diagnostics'
+          ? (perfRule.get(`${String(l._id)}:${String(doctorId)}`) ?? (l.serviceId ? testShare.get(String(l.serviceId)) : undefined) ?? doctor.commission?.diagnostics)
+          : doctor.commission?.[category!];
     const refunded = l.refunds.reduce((s, r) => s + rs(r.amount), 0);
     const target = lineShare(rule, { price: l.price, discount: l.discount, refunded }, mode);
     const delta = rs(target - prior.reduce((s, e) => s + e.amount, 0));
@@ -285,7 +307,14 @@ export async function myEarnings(ctx: ApiContext, q: { from?: string | null; to?
   // X-Ray technician: find / link / create their X-Ray share profile automatically.
   await ensureXrayProfile(ctx);
   const doctor = await Doctor.findOne({ businessId: ctx.businessId, userId: ctx.user.id }).select('name commission').lean();
-  if (!doctor) throw new ApiError(404, 'Your login is not linked to a doctor profile. Ask the owner to link it on the Users page.');
+  if (!doctor) {
+    throw new ApiError(
+      404,
+      ctx.user.role === 'lab_tech'
+        ? 'Your login is not linked to a Lab staff profile yet. Ask the owner to add you under Lab → Lab staff & share and link your login.'
+        : 'Your login is not linked to a doctor profile. Ask the owner to link it on the Users page.',
+    );
+  }
   const { lines, payouts } = await earningLines(ctx, String(doctor._id), q);
   const totals = { payable: 0, pending: 0, paid: 0 };
   const all = await DoctorEarning.aggregate<{ _id: string; total: number }>([

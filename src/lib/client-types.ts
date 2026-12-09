@@ -44,9 +44,13 @@ export interface DoctorView {
   isOwner: boolean;
   /** Share partner only (X-Ray operator etc.): not an OPD / IPD doctor. */
   shareOnly?: boolean;
+  /** Share partner's department. Empty = X-Ray (older records). */
+  shareDept?: 'xray' | 'lab';
   avatar?: string;
   schedule: { dayOfWeek: number; startTime: string; endTime: string }[];
   commission?: Partial<Record<'opd' | 'ipd_visit' | 'diagnostics' | 'ot' | 'referral', { type: 'percent' | 'fixed'; value: number }>>;
+  /** Tests the doctor performs himself and his share on each. */
+  testShares?: { serviceId: string; type: 'percent' | 'fixed'; value: number }[];
   userId?: string;
   isActive: boolean;
 }
@@ -59,6 +63,8 @@ export interface ServiceView {
   departmentId?: string;
   price: number;
   earningDoctorId?: string;
+  /** This test's own share for the performer; empty = their Diagnostics rate. */
+  share?: { type?: 'percent' | 'fixed'; value?: number } | null;
   isActive: boolean;
 }
 
@@ -158,7 +164,6 @@ export interface BusinessSettingsView {
     commissionPayableOn?: 'billing' | 'realisation';
     payoutCycle?: 'monthly' | 'weekly' | 'on_demand';
     labSignatories?: { name: string; title?: string }[];
-    dialyzerMaxReuse?: number;
     lateGraceMinutes?: number;
     latesPerDayCut?: number;
   };

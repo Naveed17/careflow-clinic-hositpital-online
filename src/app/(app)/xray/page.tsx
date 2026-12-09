@@ -58,7 +58,7 @@ export default function XrayPage() {
   const all = doctors.data ?? [];
   // People who can take the X-Ray share: share-only X-Ray staff, plus any doctor already earning on an X-Ray test.
   const earnerIds = new Set(tests.map((t) => t.earningDoctorId).filter(Boolean));
-  const people = all.filter((d) => d.shareOnly || earnerIds.has(d._id));
+  const people = all.filter((d) => (d.shareOnly && d.shareDept !== 'lab') || earnerIds.has(d._id));
   const pickable = all.filter((d) => d.isActive);
   const nameOf = (id?: string) => all.find((d) => d._id === id)?.name;
 

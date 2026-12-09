@@ -55,9 +55,3 @@ export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export function weekdayOf(date: string): number {
   return new Date(`${date}T12:00:00Z`).getUTCDay();
 }
-
-/** Next dialyzer use number; a new dialyzer starts at 1, and past the limit it must be changed. */
-export function nextDialyzerUse(lastUse: number | null | undefined, sameDialyzer: boolean, maxReuse: number): { use: number; mustChange: boolean } {
-  const use = sameDialyzer && lastUse ? lastUse + 1 : 1;
-  return { use, mustChange: use > maxReuse };
-}

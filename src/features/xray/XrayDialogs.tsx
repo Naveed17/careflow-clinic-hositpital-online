@@ -154,7 +154,9 @@ export function XrayTestDialog({
  * doctor record, so the share flows into Doctor Payouts like any doctor's, but the
  * person never shows up as an OPD doctor.
  */
-export function XrayStaffDialog({ person, onClose }: { person: DoctorView | null; onClose: () => void }) {
+export function XrayStaffDialog({ person, dept = 'xray', onClose }: { person: DoctorView | null; dept?: 'xray' | 'lab'; onClose: () => void }) {
+  const isLab = dept === 'lab';
+  const D = isLab ? 'Lab' : 'X-Ray';
   const qc = useQueryClient();
   const [name, setName] = useState(person?.name ?? '');
   const [phone, setPhone] = useState(person?.phone ?? '');
@@ -162,9 +164,10 @@ export function XrayStaffDialog({ person, onClose }: { person: DoctorView | null
   const [value, setValue] = useState(person?.commission?.diagnostics?.value ? String(person.commission.diagnostics.value) : '');
   const [active, setActive] = useState(person?.isActive ?? true);
   const [userId, setUserId] = useState(person?.userId ?? '');
-  // Radiology Technician logins, to link this profile (they then see their own share).
+  // Radiology / Lab Technician logins, to link this profile (they then see their own share).
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<{ _id: string; name: string; role: string; isActive: boolean }[]>('/api/users'), retry: false });
-  const techs = (users.data ?? []).filter((u) => u.role === 'radiology_tech' && u.isActive);
+  const techRole = isLab ? 'lab_tech' : 'radiology_tech';
+  const techs = (users.data ?? []).filter((u) => u.role === techRole && u.isActive);
   const tooHigh = type === 'percent' && Number(value) > 100;
 
   const mutation = useMutation({
@@ -176,6 +179,7 @@ export function XrayStaffDialog({ person, onClose }: { person: DoctorView | null
         consultationFee: 0,
         isOwner: false,
         shareOnly: true,
+        shareDept: dept,
         schedule: [],
         commission: { ...others, ...(Number(value) > 0 ? { diagnostics: { type, value: Number(value) } } : {}) },
         ...(userId ? { userId } : {}),
@@ -185,26 +189,26 @@ export function XrayStaffDialog({ person, onClose }: { person: DoctorView | null
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['doctors'] });
-      showAppToast({ type: 'success', message: person ? 'Saved' : 'X-Ray staff added' });
+      showAppToast({ type: 'success', message: person ? 'Saved' : `${D} staff added` });
       onClose();
     },
   });
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs" PaperProps={dialogPaperProps}>
-      <FormDialogTitle title={person ? 'Edit X-Ray staff' : 'Add X-Ray staff'} subtitle="Person or department that gets a share of X-Ray tests." />
+      <FormDialogTitle title={person ? `Edit ${D} staff` : `Add ${D} staff`} subtitle={`Person or department that gets a share of ${D} tests.`} />
       <DialogContent sx={dialogContentSx}>
         <Stack spacing={2} sx={{ pt: 0.5 }}>
           {mutation.isError && <Alert severity="error">{errorMessage(mutation.error)}</Alert>}
-          <TextField label="Name" required autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Muhammad Aslam (X-Ray)" />
+          <TextField label="Name" required autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={isLab ? 'Mohsin Ghazi (Lab)' : 'Muhammad Aslam (X-Ray)'} />
           <PhoneField label="Mobile" value={phone} onChange={setPhone} />
           {users.isSuccess && (
             <TextField
               select
-              label="Login (Radiology Technician)"
+              label={`Login (${isLab ? 'Lab' : 'Radiology'} Technician)`}
               value={userId}
               onChange={(e) => setUserId(e.target.value)}
-              helperText={techs.length ? 'They will see their own share under X-Ray → My share' : 'No Radiology Technician login yet: add one on the Users page'}
+              helperText={techs.length ? `They will see their own share under ${D} → My share` : `No ${isLab ? 'Lab' : 'Radiology'} Technician login yet: add one on the Users page`}
             >
               <MenuItem value="">Not linked</MenuItem>
               {techs.map((u) => (
@@ -216,7 +220,7 @@ export function XrayStaffDialog({ person, onClose }: { person: DoctorView | null
           )}
           <Box>
             <Typography variant="caption" color="text.secondary" fontWeight={700}>
-              Share of each X-Ray test
+              Share of each {D} test
             </Typography>
             <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
               <TextField

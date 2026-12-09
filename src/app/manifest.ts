@@ -4,7 +4,7 @@ import type { MetadataRoute } from 'next';
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',
-    name: 'CareFlow: Hospital & Clinic',
+    name: 'CareFlow',
     short_name: 'CareFlow',
     description: 'Hospital, clinic and medical store management',
     start_url: '/dashboard',

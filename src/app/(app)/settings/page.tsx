@@ -77,7 +77,6 @@ function SettingsForm({ initial }: { initial: BusinessSettingsView }) {
     payoutCycle: s.payoutCycle ?? 'monthly',
     lowStockThreshold: String(s.lowStockThreshold ?? 10),
     expiryAlertDays: String(s.expiryAlertDays ?? 60),
-    dialyzerMaxReuse: String(s.dialyzerMaxReuse ?? 6),
     lateGraceMinutes: String(s.lateGraceMinutes ?? 15),
     latesPerDayCut: String(s.latesPerDayCut ?? 0),
   });
@@ -101,7 +100,6 @@ function SettingsForm({ initial }: { initial: BusinessSettingsView }) {
             erFee: Number(f.erFee || 0),
             lowStockThreshold: Number(f.lowStockThreshold || 0),
             expiryAlertDays: Number(f.expiryAlertDays || 0),
-            dialyzerMaxReuse: Number(f.dialyzerMaxReuse || 6),
             lateGraceMinutes: Number(f.lateGraceMinutes || 0),
             latesPerDayCut: Number(f.latesPerDayCut || 0),
             labSignatories: signers.filter((x) => x.name.trim().length >= 2),
@@ -274,12 +272,6 @@ function SettingsForm({ initial }: { initial: BusinessSettingsView }) {
           <TextField label="Late days that cost 1 day's pay (0 = never)" type="number" value={f.latesPerDayCut} onChange={(e) => set('latesPerDayCut', e.target.value)} disabled={!isOwner} />
         </Box>
       </Section>
-
-      {initial.type === 'hospital' && (
-        <Section title="Dialysis">
-          <TextField label="Dialyzer reuse limit (uses)" type="number" value={f.dialyzerMaxReuse} onChange={(e) => set('dialyzerMaxReuse', e.target.value)} disabled={!isOwner} sx={{ maxWidth: 280 }} />
-        </Section>
-      )}
 
       <Section title="Cash">
         <FormControlLabel control={<Switch checked={f.requireCashShift} onChange={(e) => set('requireCashShift', e.target.checked)} disabled={!isOwner} />} label="Staff must open a cash shift before taking money" />

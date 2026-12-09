@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextDialyzerUse, procedureLines, weekdayOf } from '../src/lib/procedures';
+import { procedureLines, weekdayOf } from '../src/lib/procedures';
 
 test('completed OT bills surgeon, paid team members and implants', () => {
   const lines = procedureLines(
@@ -34,10 +34,6 @@ test('on a token every line is a procedure line', () => {
   assert.equal(lines[0].label, 'Derm: Mole excision');
 });
 
-test('dialyzer reuse count and limit', () => {
-  assert.deepEqual(nextDialyzerUse(null, false, 6), { use: 1, mustChange: false });
-  assert.deepEqual(nextDialyzerUse(3, true, 6), { use: 4, mustChange: false });
-  assert.deepEqual(nextDialyzerUse(6, true, 6), { use: 7, mustChange: true });
-  assert.deepEqual(nextDialyzerUse(6, false, 6), { use: 1, mustChange: false });
+test('weekday in Pakistan', () => {
   assert.equal(weekdayOf('2026-11-30'), 1); // Monday
 });

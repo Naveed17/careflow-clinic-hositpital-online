@@ -1,11 +1,10 @@
-import { withApi } from '@/lib/server/api';
-import { dialysisDay, dialysisSetup } from '@/lib/server/dialysis';
-import { pkDate } from '@/lib/tz';
+import { parseBody, withApi } from '@/lib/server/api';
+import { createEntry, entrySchema, listEntries, listQuery } from '@/lib/server/dialysis';
 
-/** Chairs, schedules and the day's sessions: ?date=YYYY-MM-DD */
+/** Dialysis register rows: ?q=&from=&to=&status=pending|cleared&payer=ssp|private&page= */
 export const GET = withApi({ module: 'ot' }, async (req, ctx) => {
-  const d = new URL(req.url).searchParams.get('date');
-  const date = d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : pkDate();
-  const [setup, sessions] = await Promise.all([dialysisSetup(ctx), dialysisDay(ctx, date)]);
-  return { date, ...setup, sessions };
+  const params = Object.fromEntries([...new URL(req.url).searchParams].filter(([, v]) => v !== ''));
+  return listEntries(ctx, listQuery.parse(params));
 });
+
+export const POST = withApi({ module: 'ot' }, async (req, ctx) => createEntry(ctx, await parseBody(req, entrySchema)));

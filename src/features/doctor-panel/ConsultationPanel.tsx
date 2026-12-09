@@ -74,7 +74,8 @@ export function ConsultationPanel({ consult, doctorId, onFinished }: { consult: 
   const qc = useQueryClient();
   const { data: business } = useBusinessSettings();
   const { data: services = [] } = useServices();
-  const tests = services.filter((s) => s.category === 'lab' || s.category === 'radiology' || s.category === 'procedure');
+  // Lab, X-Ray, procedures and doctor tests (ECG, Echo, ETT, USG… saved as Other).
+  const tests = services.filter((s) => s.isActive && (s.category === 'lab' || s.category === 'radiology' || s.category === 'procedure' || s.category === 'other'));
   const [rx, setRx] = useState<RxForm>(() => toForm(consult));
   const [templateName, setTemplateName] = useState('');
   const t = consult.token;

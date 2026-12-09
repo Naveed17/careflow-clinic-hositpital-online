@@ -43,37 +43,40 @@ function receiptCss(width: number): string {
   return `
   @page { size: ${width}mm auto; margin: 0; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  html, body { background: #fff; color: #111; margin: 0; }
-  body { width: ${width}mm; padding: 4mm ${narrow ? 2.5 : 4}mm 5mm; font: ${narrow ? 10 : 11.5}px/1.45 'Courier New', Courier, 'Liberation Mono', monospace; }
+  /* Thermal paper: pure black only (greys print as faded dots) and bold strokes so every line comes out dark. */
+  html, body { background: #fff; color: #000; margin: 0; }
+  body { width: ${width}mm; padding: 4mm ${narrow ? 2.5 : 4}mm 5mm; font: 700 ${narrow ? 11 : 12.5}px/1.45 'Courier New', Courier, 'Liberation Mono', monospace; -webkit-text-stroke: 0.25px #000; }
   .c { text-align: center; }
-  .logo { max-height: 16mm; max-width: 36mm; display: block; margin: 0 auto 1.5mm; }
+  .logo { max-height: 16mm; max-width: 36mm; display: block; margin: 0 auto 1.5mm; filter: grayscale(1) brightness(0.9) contrast(2.2); }
+  /* Darken first, then high contrast: white / near-white backgrounds push past white (stay paper-white), the mark goes solid black. */
   h1 { font-size: ${narrow ? 15 : 18}px; margin: 0; letter-spacing: 1px; text-transform: uppercase; font-weight: 700; }
-  .sub { font-size: ${narrow ? 9 : 10}px; }
-  .rule { border-top: 1.5px dashed #333; margin: 2.2mm 0; }
-  .kv { display: grid; grid-template-columns: ${narrow ? 15 : 17}ch 1fr; }
+  .sub { font-size: ${narrow ? 10.5 : 12}px; }
+  .rule { border-top: 2px dashed #000; margin: 2.2mm 0; }
+  .kv { display: grid; grid-template-columns: ${narrow ? 14 : 15}ch minmax(0, 1fr); }
+  .kv span { min-width: 0; overflow-wrap: anywhere; }
   .kv span:nth-child(odd)::after { content: ':'; float: right; padding-right: 1ch; }
   .when { margin: 1mm 0; }
   .tok { text-align: center; margin: 1mm 0; }
-  .tok small { display: block; letter-spacing: 3px; font-size: ${narrow ? 9 : 10}px; }
+  .tok small { display: block; letter-spacing: 3px; font-size: ${narrow ? 10.5 : 12}px; }
   /* Token digits: the heaviest fonts every counter PC already has (no download), plus a stroke so thermal paper prints them solid. */
   .tok b { display: block; font-family: 'Arial Black', 'Segoe UI Black', 'Helvetica Neue', Impact, sans-serif; font-weight: 900; font-size: ${narrow ? 40 : 52}px; line-height: 1; letter-spacing: 1px; font-variant-numeric: tabular-nums; -webkit-text-stroke: ${narrow ? 0.8 : 1.2}px #000; margin: 0.5mm 0 1mm; }
-  .tok i { font-style: normal; font-size: ${narrow ? 9.5 : 10.5}px; text-transform: uppercase; letter-spacing: 1px; }
+  .tok i { font-style: normal; font-size: ${narrow ? 11.5 : 13.5}px; text-transform: uppercase; letter-spacing: 1px; }
   .it { margin: 0.6mm 0; }
   .ld { display: flex; align-items: baseline; }
-  .ld .d { flex: 1; border-bottom: 1.5px dotted #333; margin: 0 1mm; transform: translateY(-3px); }
-  .ld.tot { font-size: ${narrow ? 13 : 15}px; font-weight: 700; margin: 0.6mm 0; }
-  .note { font-size: ${narrow ? 9 : 10}px; }
+  .ld .d { flex: 1; border-bottom: 2px dotted #000; margin: 0 1mm; transform: translateY(-3px); }
+  .ld.tot { font-size: ${narrow ? 13 : 15}px; font-weight: 900; margin: 0.6mm 0; }
+  .note { font-size: ${narrow ? 10.5 : 12}px; }
   .stamp { border: 2px solid #000; text-align: center; font-weight: 700; letter-spacing: 4px; padding: 1mm; margin: 2mm 0; }
-  .govt { border: 1.5px dashed #000; padding: 1mm; text-align: center; font-weight: 700; margin: 1mm 0; }
-  .consent { font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', serif; font-size: ${narrow ? 11 : 12.5}px; line-height: 2; text-align: center; }
-  .sig { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; margin-top: 1mm; }
-  .sig div { border: 1.5px dashed #333; height: 13mm; position: relative; }
-  .sig span { position: absolute; left: 0; right: 0; bottom: 0.6mm; text-align: center; font-size: 9px; }
+  .govt { border: 2px dashed #000; padding: 1mm; text-align: center; font-weight: 700; margin: 1mm 0; }
+  .consent { font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', serif; font-weight: 700; font-size: ${narrow ? 11 : 12.5}px; line-height: 2; text-align: center; }
+  .sig { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; margin-top: 1.5mm; }
+  .sig div { border: 2px solid #000; height: ${narrow ? 16 : 20}mm; position: relative; }
+  .sig span { position: absolute; left: 0; right: 0; bottom: 0.8mm; text-align: center; font-size: ${narrow ? 10.5 : 12}px; font-weight: 700; }
   .thanks { text-align: center; font-weight: 700; font-size: ${narrow ? 11.5 : 13}px; letter-spacing: 0.5px; margin: 2.5mm 0 2mm; text-transform: uppercase; }
   .bc { display: block; width: 70%; height: ${narrow ? 10 : 12}mm; margin: 0 auto; }
   .bc svg { display: block; width: 100%; height: 100%; }
-  .bcn { text-align: center; letter-spacing: 2px; font-size: ${narrow ? 9 : 10}px; margin-top: 0.5mm; }
-  .fine { text-align: center; font-size: ${narrow ? 8.5 : 9.5}px; margin-top: 2mm; }
+  .bcn { text-align: center; letter-spacing: 2px; font-size: ${narrow ? 10.5 : 12}px; margin-top: 0.5mm; }
+  .fine { text-align: center; font-size: ${narrow ? 10.5 : 12}px; margin-top: 2mm; }
   .chk { margin: 0.8mm 0; }
   .cut { page-break-before: always; break-before: page; height: 0; }`;
 }
@@ -128,10 +131,9 @@ export function tokenReceiptHtml(token: TokenView, business: BusinessSettingsVie
   const paidRows =
     paid.length > 1 ? paid.map((x) => leader(`Paid (${method(x.method)})`, formatRs(x.amount))).join('') : leader(paid[0] ? `Paid (${method(paid[0].method)})` : 'Paid', formatRs(t.paidNet));
 
-  const consent = s.consentText
-    ? `<div class="rule"></div><div class="consent" dir="rtl">${esc(s.consentText)}</div>
-       <div class="sig"><div><span>Signature</span></div><div><span>Thumb</span></div></div>`
-    : '';
+  // Signature + thumb boxes always print; the Urdu consent line above them only when set in Settings.
+  const consent = `<div class="rule"></div>${s.consentText ? `<div class="consent" dir="rtl">${esc(s.consentText)}</div>` : ''}
+       <div class="sig"><div><span>Signature</span></div><div><span>Thumb</span></div></div>`;
   const code = `T${token.treatmentNumber}`;
 
   return `<!doctype html><html><head><meta charset="utf-8"><title>Token ${padToken(token.tokenNumber)}</title>

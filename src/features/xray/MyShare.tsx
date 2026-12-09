@@ -30,8 +30,9 @@ function Stat({ label, value, color }: { label: string; value: number; color: st
   );
 }
 
-/** X-Ray technician's own share: each test, totals and payouts received (paid from Doctor Payouts). */
-export function MyShare() {
+/** X-Ray / Lab technician's own share: each test, totals and payouts received (paid from Doctor Payouts). */
+export function MyShare({ dept = 'xray' }: { dept?: 'xray' | 'lab' }) {
+  const D = dept === 'lab' ? 'Lab' : 'X-Ray';
   const today = pkDate();
   const [from, setFrom] = useState(`${today.slice(0, 8)}01`);
   const [to, setTo] = useState(today);
@@ -48,11 +49,11 @@ export function MyShare() {
   return (
     <Stack spacing={2}>
       {data && !(data.doctor.testShare && data.doctor.testShare.value > 0) && (
-        <Alert severity="info">Your share rate is not set yet. Ask the owner / accountant to set it under X-Ray → X-Ray staff &amp; share.</Alert>
+        <Alert severity="info">Your share rate is not set yet. Ask the owner / accountant to set it under {D} → {D} staff &amp; share.</Alert>
       )}
       {data?.doctor.testShare && data.doctor.testShare.value > 0 && (
         <Typography variant="body2" color="text.secondary">
-          Your share: <b>{data.doctor.testShare.type === 'percent' ? `${data.doctor.testShare.value}% of each X-Ray test` : `${formatRs(data.doctor.testShare.value)} per X-Ray test`}</b>
+          Your share: <b>{data.doctor.testShare.type === 'percent' ? `${data.doctor.testShare.value}% of each ${D} test` : `${formatRs(data.doctor.testShare.value)} per ${D} test`}</b>
         </Typography>
       )}
       {data && (

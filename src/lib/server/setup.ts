@@ -74,6 +74,7 @@ export const doctorSchema = z.object({
   consultationFee: z.coerce.number().min(0).max(1_000_000),
   isOwner: z.boolean().default(false),
   shareOnly: z.boolean().default(false),
+  shareDept: z.enum(['xray', 'lab']).optional(),
   userId: oid.optional(),
   schedule: z
     .array(z.object({ dayOfWeek: z.number().int().min(0).max(6), startTime: z.string().regex(timeRx), endTime: z.string().regex(timeRx) }))
@@ -86,6 +87,15 @@ export const doctorSchema = z.object({
         .object({ type: z.enum(['percent', 'fixed']), value: z.coerce.number().min(0).max(1_000_000) })
         .refine((r) => r.type === 'fixed' || r.value <= 100, 'percent must be 0–100'),
     )
+    .optional(),
+  /** Tests the doctor performs himself, with his share on each (ECG 30%, Echo 50%…). */
+  testShares: z
+    .array(
+      z
+        .object({ serviceId: oid, type: z.enum(['percent', 'fixed']), value: z.coerce.number().min(0).max(1_000_000) })
+        .refine((r) => r.type === 'fixed' || r.value <= 100, 'percent must be 0–100'),
+    )
+    .max(60)
     .optional(),
   isActive: z.boolean().default(true),
 });
@@ -125,6 +135,12 @@ export const serviceSchema = z.object({
   price: z.coerce.number().min(0).max(1_000_000),
   /** null clears it (no one earns a share on this test). */
   earningDoctorId: oid.nullable().optional(),
+  /** This test's own share for the performer; null clears it (their Diagnostics rate applies). */
+  share: z
+    .object({ type: z.enum(['percent', 'fixed']), value: z.coerce.number().min(0).max(1_000_000) })
+    .refine((r) => r.type === 'fixed' || r.value <= 100, 'percent must be 0–100')
+    .nullable()
+    .optional(),
   // Lab fields are optional: a save that leaves them out keeps what is stored.
   reportFormat: z.enum(['numeric', 'narrative']).optional(),
   specimen: opt(80),
@@ -180,6 +196,7 @@ export async function saveService(ctx: ApiContext, input: z.infer<typeof service
   if (ctx.user.role === 'radiology_tech') {
     // X-Ray technician may add / edit X-Ray tests only, and never decides who earns the share.
     if (input.category !== 'radiology') throw new ApiError(403, 'You can only add X-Ray tests.');
+    delete raw.share; // the share rate stays with the owner / manager
     if (id) {
       // X-Ray tests, or an X-Ray saved under another type in OPD Setup (moving it to X-Ray avoids a duplicate).
       const cur = await Service.findOne({ _id: id, businessId: ctx.businessId }).select('category name earningDoctorId').lean();
@@ -220,4 +237,38 @@ export async function saveService(ctx: ApiContext, input: z.infer<typeof service
   } catch (err) {
     return duplicate(err, 'A test/service');
   }
+}
+
+/* ── Department share in one go (Lab staff on every lab test) ─────────── */
+
+export const assignShareSchema = z.object({
+  category: z.enum(['lab', 'radiology']),
+  /** null = take the share off these tests. */
+  doctorId: oid.nullable(),
+  /** true = only tests nobody earns on yet (leaves doctors' own tests alone). */
+  onlyUnassigned: z.boolean().default(true),
+  /** With doctorId null: only take the share off this person's tests. */
+  fromDoctorId: oid.optional(),
+});
+
+/** Give (or remove) the performer's share on every test of a department. */
+export async function assignDepartmentShare(ctx: ApiContext, input: z.infer<typeof assignShareSchema>) {
+  requireSetupRole(ctx);
+  let name = 'nobody';
+  if (input.doctorId) {
+    const d = await Doctor.findOne({ _id: input.doctorId, businessId: ctx.businessId }).select('name').lean();
+    if (!d) throw new ApiError(404, 'Staff profile not found.');
+    name = d.name;
+  }
+  const filter: Record<string, unknown> = { businessId: ctx.businessId, category: input.category };
+  if (input.doctorId && input.onlyUnassigned) filter.earningDoctorId = null;
+  if (!input.doctorId) filter.earningDoctorId = input.fromDoctorId ? new mongoose.Types.ObjectId(input.fromDoctorId) : { $ne: null };
+  const res = await Service.updateMany(filter, input.doctorId ? { $set: { earningDoctorId: input.doctorId } } : { $unset: { earningDoctorId: 1, share: 1 } });
+  await writeAudit(ctx, {
+    action: 'service.assign_share',
+    entity: 'Service',
+    entityLabel: `${input.category === 'lab' ? 'Lab' : 'X-Ray'} tests → ${name}`,
+    newValue: { tests: res.modifiedCount, onlyUnassigned: input.onlyUnassigned },
+  });
+  return { updated: res.modifiedCount };
 }

@@ -41,6 +41,11 @@ const serviceSchema = new Schema(
     price: { type: Number, required: true, min: 0 },
     /** Doctor who earns the diagnostics share, e.g. the radiologist (handover 6.11). */
     earningDoctorId: { type: Schema.Types.ObjectId, ref: 'Doctor' },
+    /**
+     * Share on THIS test for whoever performs it (e.g. Dr Ahsen: ECG 30%, Echo 50%).
+     * Empty = that person's own Diagnostics rate.
+     */
+    share: { type: { type: String, enum: ['percent', 'fixed'] }, value: Number },
     /** Lab / radiology only (handover 6.4). */
     reportFormat: { type: String, enum: ['numeric', 'narrative'], default: 'numeric' },
     specimen: String,
@@ -68,6 +73,7 @@ export interface ServiceDoc {
   departmentId?: mongoose.Types.ObjectId;
   price: number;
   earningDoctorId?: mongoose.Types.ObjectId;
+  share?: { type?: 'percent' | 'fixed'; value?: number };
   reportFormat: 'numeric' | 'narrative';
   specimen?: string;
   method?: string;

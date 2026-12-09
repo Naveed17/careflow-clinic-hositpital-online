@@ -65,8 +65,6 @@ const settingsSchema = new Schema(
     expiryAlertDays: { type: Number, default: 60 },
     /** Phase 9: names printed in the lab report footer (pathologist, radiologist…). */
     labSignatories: { type: [{ name: String, title: String, _id: false }], default: [] },
-    /** Phase 8: a reused dialyzer must be changed after this many uses. */
-    dialyzerMaxReuse: { type: Number, default: 6 },
     /** Phase 11: biometric attendance. */
     lateGraceMinutes: { type: Number, default: 15 },
     /** Every N late days = 1 unpaid day (0 = off). */
