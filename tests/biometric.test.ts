@@ -43,3 +43,30 @@ test('lates to days and overtime pay', () => {
   assert.equal(latesToUnpaidDays(7, 0), 0);
   assert.equal(overtimePay(90, 200), 300);
 });
+
+/* ── Live machines (ADMS push) ── */
+import { admsOptions, normalizeSerial } from '../src/lib/biometric';
+
+test('ADMS: serial numbers are normalised', () => {
+  assert.equal(normalizeSerial(' amt-5221 0047 '), 'AMT52210047');
+  assert.equal(normalizeSerial(null), '');
+});
+
+test('ADMS: options reply asks for real-time attendance from the last stamp', () => {
+  const first = admsOptions('AMT123456');
+  assert.match(first, /^GET OPTION FROM: AMT123456\n/);
+  assert.match(first, /ATTLOGStamp=None/);
+  assert.match(first, /Realtime=1/);
+  assert.match(first, /TransFlag=TransData AttLog/);
+  assert.match(admsOptions('AMT123456', '9999'), /ATTLOGStamp=9999/);
+});
+
+test('ADMS: pushed ATTLOG lines become punches', () => {
+  const body = '101\t2026-12-15 08:04:12\t0\t1\t0\t0\t0\n7\t2026-12-15 14:02:40\t1\t1\t0\t0\t0\n';
+  const { punches, skipped } = parsePunchLog(body);
+  assert.equal(skipped, 0);
+  assert.deepEqual(punches, [
+    { deviceUserId: '101', at: '2026-12-15T08:04' },
+    { deviceUserId: '7', at: '2026-12-15T14:02' },
+  ]);
+});

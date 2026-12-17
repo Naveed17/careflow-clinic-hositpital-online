@@ -408,12 +408,28 @@ export const punchApplySchema = z.object({ from: day, to: day });
 export async function applyPunches(ctx: ApiContext, input: z.infer<typeof punchApplySchema>) {
   ctx.require('canManageStaff');
   if (input.to < input.from) throw new ApiError(400, '"To" is before "from".');
-  const dates = dateRange(input.from, input.to);
-  if (dates.length > 62) throw new ApiError(400, 'Apply at most two months at a time.');
-  const grace = ctx.business.settings?.lateGraceMinutes ?? 15;
-  const staff = (await listStaff(ctx)).filter((s) => s.deviceUserId);
-  if (staff.length === 0) throw new ApiError(400, 'No staff has a device number yet (Staff → edit → Device no.).');
+  if (dateRange(input.from, input.to).length > 62) throw new ApiError(400, 'Apply at most two months at a time.');
+  const summary = await markFromPunches(ctx.businessId, ctx.business.settings?.lateGraceMinutes ?? 15, input.from, input.to);
+  if (!summary) throw new ApiError(400, 'No staff has a device number yet (Staff → edit → Device no.).');
+  await writeAudit(ctx, { action: 'staff.punch_apply', entity: 'Attendance', entityLabel: `${input.from} → ${input.to}`, newValue: summary });
+  return summary;
+}
+
+/**
+ * The marking itself, without a logged-in user: used by the button above and by
+ * live machines (auto-mark). Returns null when no staff has a device number.
+ */
+export async function markFromPunches(businessId: mongoose.Types.ObjectId, grace: number, from: string, to: string) {
+  const dates = dateRange(from, to);
+  const input = { from, to };
+  const ctx = { businessId };
+  const staff = (await Staff.find({ businessId, isActive: true }).lean()).filter((s) => s.deviceUserId);
+  if (staff.length === 0) return null;
   const ids = staff.map((s) => s._id);
+  // Punches that came in before the staff member had a device number (live machine, or an earlier import).
+  await Punch.bulkWrite(
+    staff.map((x) => ({ updateMany: { filter: { businessId: ctx.businessId, deviceUserId: x.deviceUserId, staffId: { $exists: false } }, update: { $set: { staffId: x._id } } } })),
+  );
   const nextDay = new Date(Date.parse(`${input.to}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
   const [punches, roster, marks] = await Promise.all([
     Punch.find({ businessId: ctx.businessId, staffId: { $in: ids }, at: { $gte: `${input.from}T00:00`, $lte: `${nextDay}T23:59` } }).lean(),
@@ -458,6 +474,5 @@ export async function applyPunches(ctx: ApiContext, input: z.infer<typeof punchA
     }
   }
   if (ops.length) await Attendance.bulkWrite(ops as never);
-  await writeAudit(ctx, { action: 'staff.punch_apply', entity: 'Attendance', entityLabel: `${input.from} → ${input.to}`, newValue: summary });
   return summary;
 }

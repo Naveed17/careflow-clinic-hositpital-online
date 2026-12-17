@@ -17,6 +17,7 @@ import { ATTENDANCE_STATUSES, DUTY_SHIFTS, DUTY_SHIFT_LABEL, LEAVE_TYPES, type A
 import { formatRs, PAYMENT_METHOD_LABEL, type PaymentMethod } from '@/lib/money';
 import { pkDate } from '@/lib/tz';
 import { salarySlipHtml } from './printSalarySlip';
+import { DevicesDialog, MarkFromPunchesDialog } from './DevicesDialog';
 import type { AdvanceView, AttendanceRow, LeaveView, PayrollView, RosterView, StaffView } from './types';
 import { PhoneField, CnicField } from '@/components/PkFields';
 
@@ -171,6 +172,8 @@ export function AttendanceTab() {
   const [edits, setEdits] = useState<Record<string, AttendanceStatus>>({});
   const statusOf = (r: AttendanceRow) => edits[r.staffId] ?? r.status;
   const [importing, setImporting] = useState(false);
+  const [machines, setMachines] = useState(false);
+  const [marking, setMarking] = useState(false);
   const save = useMutation({
     mutationFn: (all: boolean) =>
       api('/api/staff/attendance', {
@@ -191,6 +194,8 @@ export function AttendanceTab() {
   return (
     <>
     {importing && <PunchImportDialog onClose={() => setImporting(false)} onDone={() => void qc.invalidateQueries({ queryKey: ['attendance'] })} />}
+    {machines && <DevicesDialog onClose={() => setMachines(false)} />}
+    {marking && <MarkFromPunchesDialog onClose={() => setMarking(false)} onDone={() => void qc.invalidateQueries({ queryKey: ['attendance'] })} />}
     <TablePageShell
       title="Attendance"
       subtitle={counts.map(([s, n]) => `${STATUS_LABEL[s]} ${n}`).join(' · ')}
@@ -202,6 +207,12 @@ export function AttendanceTab() {
           </Button>
           <Button variant="outlined" onClick={() => setImporting(true)}>
             Import from device
+          </Button>
+          <Button variant="outlined" onClick={() => setMarking(true)}>
+            Mark from punches
+          </Button>
+          <Button variant="outlined" onClick={() => setMachines(true)}>
+            Machines (live)
           </Button>
           {Object.keys(edits).length > 0 && (
             <Button variant="contained" disabled={save.isPending} onClick={() => save.mutate(false)}>

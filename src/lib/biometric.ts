@@ -103,3 +103,32 @@ export function latesToUnpaidDays(lates: number, perDay: number): number {
 export function overtimePay(minutes: number, ratePerHour: number): number {
   return ratePerHour > 0 ? Math.round((minutes / 60) * ratePerHour) : 0;
 }
+
+/* ── Live machines (ZKTeco ADMS / push protocol) ─────────── */
+
+/** Serial number as machines send it: letters and digits only, upper case. */
+export function normalizeSerial(sn: string | null | undefined): string {
+  return String(sn ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+/**
+ * Reply to the machine's first call (GET /iclock/cdata?SN=…&options=all).
+ * Tells it to push attendance in real time, from the last stamp we saved.
+ */
+export function admsOptions(sn: string, attlogStamp?: string | null): string {
+  return [
+    `GET OPTION FROM: ${sn}`,
+    `ATTLOGStamp=${attlogStamp || 'None'}`,
+    'OPERLOGStamp=9999',
+    'ATTPHOTOStamp=None',
+    'ErrorDelay=60',
+    'Delay=30',
+    'TransTimes=00:00;14:05',
+    'TransInterval=1',
+    'TransFlag=TransData AttLog',
+    'TimeZone=5',
+    'Realtime=1',
+    'Encrypt=None',
+    '',
+  ].join('\n');
+}

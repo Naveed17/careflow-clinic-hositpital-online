@@ -20,6 +20,14 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // Some attendance machines (ADMS push) call the old .aspx names.
+  async rewrites() {
+    return [
+      { source: '/iclock/cdata.aspx', destination: '/iclock/cdata' },
+      { source: '/iclock/getrequest.aspx', destination: '/iclock/getrequest' },
+      { source: '/iclock/devicecmd.aspx', destination: '/iclock/devicecmd' },
+    ];
+  },
   async redirects() {
     return [{ source: '/doctors', destination: '/opd-setup', permanent: true }];
   },
